@@ -171,7 +171,7 @@ vuelve a fallar hasta que alguien la revise.
 | `api` | `python:3.11-slim` | 10001 | 8000 | El target `prod` es el de por defecto. El `dev`, que usa el compose de desarrollo, agrega `requirements-dev.txt` |
 | `ml-service` | `python:3.11-slim` | 10001 | 8001 | Los modelos van dentro. Llegan por el contexto adicional `models`, y el build falla si no coinciden con `models/SHA256SUMS` |
 | `nlp-agent` | `python:3.11-slim` | 10001 | 8002 | Interno: no publica puerto. Su `HEALTHCHECK` es `/health`, que no consulta Ollama; `/ready` sí (INV-30) |
-| `web` | `nginxinc/nginx-unprivileged:1.30-alpine` | 101 | 8080 | Sin root no se puede abrir el 80. En el compose de producción no publica puertos: le llega Caddy, que pone el TLS (INV-34) |
+| `web` | `nginxinc/nginx-unprivileged:1.31-alpine` (mainline, temporal) | 101 | 8080 | Sin root no se puede abrir el 80. En el compose de producción no publica puertos: le llega Caddy, que pone el TLS (INV-34) |
 
 Las de producción:
 - no llevan pruebas, pip, setuptools ni wheel;
