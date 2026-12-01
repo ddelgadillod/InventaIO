@@ -425,6 +425,10 @@ def test_comparacion_evolucion_despliegue_y_humo_en_memoria(tmp_path, monkeypatc
     memoria.set_tag(id_despliegue, "versiones_agente", "vieja")
     assert despliegues_mlflow.registrar(uri, actualizar=True) == [id_despliegue]
     assert memoria.get_run(id_despliegue).data.tags["versiones_agente"] == "02"
+    # Si ninguna versión medida coincide (otro conocimiento), la etiqueta lo dice en vez de quedar con la anterior
+    monkeypatch.setattr(despliegues_mlflow, "versiones_con", lambda *a: [])
+    despliegues_mlflow.registrar(uri, actualizar=True)
+    assert memoria.get_run(id_despliegue).data.tags["versiones_agente"] == "ninguna"
 
     # La prueba de humo: ligada al despliegue de su commit, sin cifras en pesos
     prueba = tmp_path / "humo.json"

@@ -146,7 +146,8 @@ def registrar(uri: str, limite: int = 200, actualizar: bool = False) -> list[str
             versiones = versiones_con(c, d["huella_codigo"], d["mejoras"], d.get("huella_conocimiento", ""))
             if previos:                    # --actualizar: las versiones cambian de número al reconstruir la evolución
                 c.log_batch(previos[0].info.run_id, tags=[RunTag(k, v) for k, v in {
-                    "huella_conocimiento": d.get("huella_conocimiento", ""), "versiones_agente": ", ".join(versiones),
+                    "huella_conocimiento": d.get("huella_conocimiento", ""),
+                    "versiones_agente": ", ".join(versiones) or "ninguna",
                     "mlflow.note.content": nota(d, t, corrida, versiones)}.items() if v])
                 hechos.append(previos[0].info.run_id)
                 continue
@@ -160,7 +161,7 @@ def registrar(uri: str, limite: int = 200, actualizar: bool = False) -> list[str
                     "mlflow.source.git.branch": "develop", "prs": ", ".join(f"#{n}" for n in d["prs"]),
                     "historia": ", ".join(d["historias"]), "huella_codigo": d["huella_codigo"],
                     "huella_conocimiento": d.get("huella_conocimiento", ""), "mejoras": d["mejoras"],
-                    "version_app": d["version_app"], "versiones_agente": ", ".join(versiones),
+                    "version_app": d["version_app"], "versiones_agente": ", ".join(versiones) or "ninguna",
                     "mlflow.note.content": nota(d, t, corrida, versiones)}
             metricas = {"exito": float(exito), **({"duracion_s": round((fin - ini) / 1000, 1)} if ini and fin else {})}
             c.log_batch(run.info.run_id, metrics=[Metric(k, v, ini or 0, 0) for k, v in metricas.items()],
