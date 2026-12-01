@@ -38,3 +38,15 @@ sinónimos, así que la cifra puede salir más alta que con preguntas que nadie 
     sección esperada. La meta es al menos 0,8 (criterio 1).
   - **Con el agente:** que la respuesta cite una sección esperada (criterio `cita`).
 - **No se usa para ajustar.** Después de medir no se cambian la guía, los sinónimos ni la búsqueda mirándolas.
+
+## Resultado (1-dic-2026, medido una sola vez después de congelar)
+
+- **hit@3 sin modelo: 3 de 15 (0,20).** El criterio 1 pide al menos 0,8: **no se cumple.** En 11 de las 15 la
+  búsqueda no devuelve nada: con la forma natural de preguntar («¿es posible…?», «exclusivamente», faltas de
+  ortografía) el mejor fragmento no pasa el umbral doble de la búsqueda léxica (decisión 49), aunque la sección
+  existe.
+- **Con Vera** (Qwen3-32B en Bedrock, pila de pruebas, 3 corridas, versión de la cita de la sección): cita la sección
+  esperada en 12 de 45 respuestas (27 %) y consulta la guía en 17 de 45. Las preguntas «¿es posible…?» y «¿puedo…?»
+  las toma como pedidos de datos. La fidelidad queda en 100 %.
+- Lo que se cambie después para la búsqueda (por ejemplo, la híbrida de la tarea 3) se mide con otros datos; si se
+  vuelve a correr este conjunto, se reporta como contaminado.
