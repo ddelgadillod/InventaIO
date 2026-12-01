@@ -38,10 +38,11 @@ resource "aws_iam_role_policy" "maquina" {
     Version = "2012-10-17"
     Statement = [
       {
+        # INV-72: el modelo del agente y el de embeddings de la búsqueda híbrida de la guía
         Sid      = "Bedrock"
         Effect   = "Allow"
         Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
-        Resource = "arn:aws:bedrock:${local.region}::foundation-model/${var.modelo_bedrock}"
+        Resource = [for m in [var.modelo_bedrock, var.modelo_embeddings] : "arn:aws:bedrock:${local.region}::foundation-model/${m}"]
       },
       {
         # scripts/desplegar.sh: los secretos (los genera la primera vez), el origen, la URL pública y los tags
