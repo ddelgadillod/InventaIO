@@ -17,8 +17,10 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 CODIGO_AGENTE = ("nlp_agent/agente", "nlp_agent/herramientas")
-# Lo que cambia el comportamiento del agente: su código y sus prompts (el catálogo está en herramientas/)
-CARPETAS_CAMBIOS = (*CODIGO_AGENTE, "nlp_agent/prompts")
+# Lo que Vera busca (el corpus de la guía de uso y el glosario) y cómo lo busca (el BM25 y su construcción)
+CONOCIMIENTO = ("nlp_agent/conocimiento",)
+# Lo que cambia el comportamiento del agente: su código, sus prompts y su conocimiento (el catálogo está en herramientas/)
+CARPETAS_CAMBIOS = (*CODIGO_AGENTE, "nlp_agent/prompts", *CONOCIMIENTO)
 HISTORIA = re.compile(r"\bINV-\d+\b")
 PR = re.compile(r"(?:Merge pull request #|\(#)(\d+)")
 MAX_COMMITS = 40                      # en la nota de una versión; el resto se cuenta
@@ -37,7 +39,16 @@ def _huella(pares: list[tuple[str, str]]) -> str:
     return hashlib.sha256(texto.encode()).hexdigest()[:12]
 
 
-def huella_codigo(commit: str | None = None, raiz: Path = RAIZ, carpetas: tuple[str, ...] = CODIGO_AGENTE) -> str | None:
+def _es_codigo(ruta: str) -> bool:
+    return ruta.endswith(".py")
+
+
+def _es_conocimiento(ruta: str) -> bool:
+    return ruta.endswith(".py") or ruta.endswith("/corpus.json")
+
+
+def huella_codigo(commit: str | None = None, raiz: Path = RAIZ, carpetas: tuple[str, ...] = CODIGO_AGENTE,
+                  incluir=_es_codigo) -> str | None:
     """Sin commit: los `.py` que git sigue, con el contenido que tienen ahora. Con commit: los de ese commit."""
     if commit:
         salida = _git("ls-tree", "-r", commit, "--", *carpetas, raiz=raiz)
@@ -47,18 +58,24 @@ def huella_codigo(commit: str | None = None, raiz: Path = RAIZ, carpetas: tuple[
         for linea in salida.splitlines():
             info, ruta = linea.split("\t", 1)
             _, tipo, blob = info.split()
-            if tipo == "blob" and ruta.endswith(".py"):
+            if tipo == "blob" and incluir(ruta):
                 pares.append((ruta, blob))
     else:
         listado = _git("ls-files", "--", *carpetas, raiz=raiz)
         if listado is None:
             return None
-        rutas = [r for r in listado.splitlines() if r.endswith(".py") and (raiz / r).is_file()]
+        rutas = [r for r in listado.splitlines() if incluir(r) and (raiz / r).is_file()]
         blobs = _git("hash-object", "--stdin-paths", raiz=raiz, entrada="".join(f"{r}\n" for r in rutas)) if rutas else ""
         if blobs is None:
             return None
         pares = list(zip(rutas, blobs.split(), strict=True))
     return _huella(pares) if pares else None
+
+
+def huella_conocimiento(commit: str | None = None, raiz: Path = RAIZ) -> str | None:
+    """INV-72: el corpus que consulta Vera (conocimiento/corpus.json, generado desde la guía de uso y el glosario) y el
+    código de la búsqueda. Si cambia, Vera responde distinto aunque el código del agente sea el mismo."""
+    return huella_codigo(commit, raiz, CONOCIMIENTO, _es_conocimiento)
 
 
 def historias_de(*textos: str) -> list[str]:
