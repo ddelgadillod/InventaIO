@@ -51,6 +51,25 @@ def test_la_huella_del_arbol_es_la_del_commit_y_cambia_con_el_codigo(repo):
     assert version_agente.huella_codigo(raiz=repo) != huella
 
 
+def test_la_huella_del_conocimiento_es_el_corpus_y_su_busqueda(repo):
+    """INV-72: el corpus de la guía y el glosario y el código de la búsqueda; no las consultas de prueba."""
+    assert version_agente.huella_conocimiento(raiz=repo) is None                   # sin conocimiento/ todavía
+    for ruta, texto in (("nlp_agent/conocimiento/corpus.json", "{}\n"), ("nlp_agent/conocimiento/bm25.py", "K = 1\n"),
+                        ("nlp_agent/conocimiento/consultas_hit3.json", "[]\n")):
+        (repo / ruta).parent.mkdir(parents=True, exist_ok=True)
+        (repo / ruta).write_text(texto, encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "conocimiento")
+    huella = version_agente.huella_conocimiento(raiz=repo)
+    assert huella == version_agente.huella_conocimiento(_git(repo, "rev-parse", "HEAD"), raiz=repo)
+    codigo = version_agente.huella_codigo(raiz=repo)
+    (repo / "nlp_agent/conocimiento/consultas_hit3.json").write_text("[1]\n", encoding="utf-8")
+    assert version_agente.huella_conocimiento(raiz=repo) == huella                 # las consultas de prueba no cuentan
+    (repo / "nlp_agent/conocimiento/corpus.json").write_text('{"a": 1}\n', encoding="utf-8")
+    assert version_agente.huella_conocimiento(raiz=repo) != huella                 # el corpus sí
+    assert version_agente.huella_codigo(raiz=repo) == codigo                       # y no toca la del código
+
+
 def test_sin_git_no_hay_huella(tmp_path):
     assert version_agente.huella_codigo(raiz=tmp_path) is None
     assert version_agente.huella_codigo("abc1234", raiz=tmp_path) is None
@@ -93,14 +112,17 @@ def test_una_corrida_detenida_es_incompleta():
 def test_el_run_lleva_las_mejoras_y_el_codigo(tmp_path, monkeypatch):
     monkeypatch.setattr(rm, "RESULTADOS", tmp_path)
     lineas = V1_REAL.read_text(encoding="utf-8").splitlines()
-    meta = json.loads(lineas[0]) | {"mejoras": "agrupacion", "huella_codigo": "e33ad29f777a", "verificar": True}
+    meta = json.loads(lineas[0]) | {"mejoras": "agrupacion", "huella_codigo": "e33ad29f777a", "verificar": True,
+                                    "huella_conocimiento": "eed33a03cf3e"}
     ruta = tmp_path / "2026-11-26_prueba" / "corrida.jsonl"
     ruta.parent.mkdir()
     ruta.write_text("\n".join([json.dumps(meta), *lineas[1:]]), encoding="utf-8")
     run = rm.run_de_archivo(ruta)
     assert run["params"]["mejoras"] == "agrupacion" and run["params"]["huella_codigo"] == "e33ad29f777a"
     assert "huella_codigo_de" not in run["tags"]
-    assert "código `e33ad29f777a`, mejoras: agrupacion, con verificación" in run["tags"]["mlflow.note.content"]
+    assert run["params"]["huella_conocimiento"] == "eed33a03cf3e"
+    assert ("código `e33ad29f777a`, conocimiento `eed33a03cf3e`, mejoras: agrupacion, con verificación"
+            in run["tags"]["mlflow.note.content"])
 
 
 def test_sin_mejoras_en_la_meta_son_ninguna():
@@ -239,6 +261,8 @@ def test_las_mejoras_del_despliegue_salen_de_k8s_o_del_compose():
 def test_el_despliegue_del_pr_79():
     d = despliegues_mlflow.datos_commit("d882b8e")
     assert d["prs"] == [79] and d["historias"] == ["INV-72"] and d["mejoras"] == "agrupacion"
+    # La guía sin IVA (PR #82) cambió el corpus de Vera con el mismo código del agente
+    assert d["huella_conocimiento"] != despliegues_mlflow.datos_commit("6b1ef44")["huella_conocimiento"]
     assert despliegues_mlflow.mejoras_en("cb1ad81") == "ninguna"         # antes de INV-72 no encendía ninguna
 
 
@@ -390,13 +414,17 @@ def test_comparacion_evolucion_despliegue_y_humo_en_memoria(tmp_path, monkeypatc
     monkeypatch.setattr(despliegues_mlflow, "desde", lambda: "2026-11-24T21:27:00-05:00")
     monkeypatch.setattr(despliegues_mlflow, "datos_commit", lambda c: {
         "mensaje": "Merge pull request #79 from x/fix/INV-72\n\nfix(INV-72): Vera", "prs": [79], "historias": ["INV-72"],
-        "huella_codigo": "abc123abc123", "mejoras": "agrupacion", "version_app": "3.0.0"})
+        "huella_codigo": "abc123abc123", "mejoras": "agrupacion", "version_app": "3.0.0", "huella_conocimiento": ""})
     d.versiones(), d.evolucion()
     [id_despliegue] = despliegues_mlflow.registrar(uri)
     assert despliegues_mlflow.registrar(uri) == []                       # idempotente por el trabajo
     despliegue = memoria.get_run(id_despliegue)
     assert despliegue.data.tags["versiones_agente"] == "02" and despliegue.data.metrics == {"exito": 1.0, "duracion_s": 330.0}
     assert "PR #79" in despliegue.data.tags["mlflow.note.content"] and despliegue.info.status == "FINISHED"
+    # --actualizar: el mismo run, con las versiones recalculadas (cambian de número al reconstruir la evolución)
+    memoria.set_tag(id_despliegue, "versiones_agente", "vieja")
+    assert despliegues_mlflow.registrar(uri, actualizar=True) == [id_despliegue]
+    assert memoria.get_run(id_despliegue).data.tags["versiones_agente"] == "02"
 
     # La prueba de humo: ligada al despliegue de su commit, sin cifras en pesos
     prueba = tmp_path / "humo.json"

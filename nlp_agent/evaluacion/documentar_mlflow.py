@@ -74,13 +74,14 @@ EVOLUCION = "agente-evolucion"
 METRICAS_EVOLUCION = ("acierto", "herramienta", "fidelidad", "p95_s", "acierto_equivalencias")
 DESCRIPCION_EVOLUCION = """**Evolución del agente (INV-72)**: un run por versión del agente, en el orden en que se midió por primera vez.
 
-- **Versión:** modelo, digest, prompt, catálogo, razonamiento, código del agente (`huella_codigo`: `agente/` y `herramientas/`), mejoras y verificación. Si cambia una, es otra versión.
+- **Versión:** modelo, digest, prompt, catálogo, razonamiento, código del agente (`huella_codigo`: `agente/` y `herramientas/`), conocimiento (`huella_conocimiento`: el corpus de la guía de uso y el glosario, y su búsqueda), mejoras y verificación. Si cambia una, es otra versión.
 - **Métricas:** lo que midió en cada conjunto (`acierto_v1`, `acierto_inv82`…). Sale de la última corrida completa de esa versión en el conjunto; con equivalencias, `acierto_equivalencias_<conjunto>`. Las sondas y las corridas incompletas no cuentan.
-- **Qué cambió** (la nota de cada run): los campos que cambian frente a la versión anterior y los commits, los PR y las historias que tocaron el código o el prompt entre las dos, sacados de git.
+- **Qué cambió** (la nota de cada run): los campos que cambian frente a la versión anterior y los commits, los PR y las historias que tocaron el código, el prompt o el conocimiento entre las dos, sacados de git.
 - **Cómo leerlo:** vista de tabla ordenada por `Created`, con las columnas `acierto_*`. Cada run nombra los runs de sus conjuntos (etiqueta `runs`).
 - **Se arma con** `python -m evaluacion.documentar_mlflow` (desde `nlp_agent/`). Nada se escribe a mano."""
 CAMPOS_VERSION = {"modelo": "modelo", "digest": "digest", "huella_prompt": "prompt", "huella_catalogo": "catálogo",
-                  "huella_codigo": "código", "mejoras": "mejoras", "verificar": "verificación", "razonamiento": "razonamiento"}
+                  "huella_codigo": "código", "huella_conocimiento": "conocimiento", "mejoras": "mejoras",
+                  "verificar": "verificación", "razonamiento": "razonamiento"}
 
 
 def _git(*args: str) -> str:
@@ -185,9 +186,9 @@ def huellas_por_commit(params: dict) -> dict:
 
 def clave_de(v: dict) -> str:
     """La identidad de una versión: solo huellas y datos del modelo, nunca los nombres legibles (que cambian).
-    INV-72: también el código del agente, las mejoras y la verificación."""
+    INV-72: también el código del agente, su conocimiento (la guía y el glosario), las mejoras y la verificación."""
     partes = {k: v.get(k, "") for k in ("modelo", "digest", "huella_prompt", "huella_catalogo", "razonamiento",
-                                         "huella_codigo", "mejoras", "verificar")}
+                                         "huella_codigo", "huella_conocimiento", "mejoras", "verificar")}
     if not partes["huella_prompt"]:
         partes["prompt"] = v.get("prompt", "")
     return hashlib.sha256(json.dumps(partes, sort_keys=True).encode()).hexdigest()[:16]
@@ -206,14 +207,16 @@ def clave_version(params: dict, tags: dict, catalogos: dict[str, str], prompts: 
     if etiqueta and huella_catalogo not in catalogos:
         catalogo += f" ({etiqueta})"            # el nombre que la corrida le dio, como «línea base» en INV-32
     codigo = params.get("huella_codigo", "")
+    conocimiento = params.get("huella_conocimiento", "")
     mejoras = params.get("mejoras") or "ninguna"
     verificar = tags.get("verificar", "no")
     partes = {"modelo": modelo, "digest": params.get("digest", ""), "prompt": prompt, "huella_prompt": huella_prompt or "",
               "catalogo": catalogo, "huella_catalogo": huella_catalogo or "", "razonamiento": params.get("razonamiento", ""),
-              "huella_codigo": codigo, "mejoras": mejoras, "verificar": verificar}
+              "huella_codigo": codigo, "huella_conocimiento": conocimiento, "mejoras": mejoras, "verificar": verificar}
     partes["clave"] = clave_de(partes)
     partes["huellas_derivadas_de"] = params.get("huellas_derivadas_de", "")           # no es parte de la versión
     partes["descripcion"] = (f"agente · {modelo} · {prompt} · {catalogo} · código {codigo[:8] or 'sin dato'}"
+                             + (f" · conocimiento {conocimiento[:8]}" if conocimiento else "")
                              + (f" · mejoras {mejoras}" if mejoras != "ninguna" else "")
                              + (" · verifica" if verificar == "sí" else ""))
     # MLflow no admite / : . % ni comillas en el nombre de una versión
@@ -306,7 +309,8 @@ class Documentador:
                     modelo = existentes[0]
                 else:
                     params = {k: v[k] for k in ("modelo", "digest", "prompt", "huella_prompt", "catalogo", "huella_catalogo",
-                                                "razonamiento", "huella_codigo", "mejoras", "verificar") if v[k]}
+                                                "razonamiento", "huella_codigo", "huella_conocimiento", "mejoras",
+                                                "verificar") if v[k]}
                     modelo = self.c.create_logged_model(exp_id, name=v["nombre"][:250], params=params, model_type="agent",
                                                         tags={"clave": v["clave"]})
                     self.c.finalize_logged_model(modelo.model_id, "READY")
@@ -314,7 +318,8 @@ class Documentador:
                 historias = sorted({r.data.tags["historia"] for r in runs if r.data.tags.get("historia")})
                 nota = (f"Versión del agente: {v['modelo']} (digest {v['digest'] or 'sin dato'}), {v['prompt']}, "
                         f"{v['catalogo']}, razonamiento {v['razonamiento'] or 'sin dato'}, código "
-                        f"{v['huella_codigo'] or 'sin dato'}, mejoras {v['mejoras']}, verificación {v['verificar']}. "
+                        f"{v['huella_codigo'] or 'sin dato'}, conocimiento {v['huella_conocimiento'] or 'sin dato'}, "
+                        f"mejoras {v['mejoras']}, verificación {v['verificar']}. "
                         f"Medida en {len(runs)} runs del conjunto {version} "
                         f"({', '.join(sorted({r.data.params.get('datos', '?') for r in runs}))}); "
                         f"historias: {', '.join(historias) or 'sin dato'}. Su historia y lo que cambió están en el "
@@ -448,6 +453,7 @@ def nota_evolucion(n: int, v: dict, commit: str, inicio_ms: int | None, medidas:
             "| Parte | Valor |", "| --- | --- |",
             f"| Modelo | {v['modelo']} (digest {v['digest'] or 'sin dato'}) |", f"| Prompt | {v['prompt']} |",
             f"| Catálogo | {v['catalogo']} |", f"| Código del agente | `{v['huella_codigo'] or 'sin dato'}` |",
+            f"| Conocimiento (guía y glosario) | `{v.get('huella_conocimiento') or 'sin dato'}` |",
             f"| Mejoras | {v['mejoras']} |", f"| Verificación | {v['verificar']} |",
             f"| Razonamiento | {v['razonamiento'] or 'sin dato'} |", ""]
     if n > 1:

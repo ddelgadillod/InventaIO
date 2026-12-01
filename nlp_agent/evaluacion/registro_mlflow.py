@@ -223,17 +223,26 @@ def tipo_de(meta: dict, preguntas: int, respuestas: int | None = None) -> str:
     return "incompleta" if tipo == "completa" and respuestas is not None and respuestas < esperadas else tipo
 
 
-def codigo_del_run(meta: dict) -> tuple[str | None, str | None]:
-    """INV-72: la huella del código del agente y, si no la guardó la corrida, de qué commit se sacó."""
-    if meta.get("huella_codigo"):
-        return meta["huella_codigo"], None
+def _huella_del_run(meta: dict, clave: str, calcular) -> tuple[str | None, str | None]:
+    if meta.get(clave):
+        return meta[clave], None
     git = meta.get("git") or {}
     commit = git.get("commit") or meta.get("commit")
-    if not commit or not (huella := version_agente.huella_codigo(commit)):
+    if not commit or not (huella := calcular(commit)):
         return None, None
     estado = ("con cambios sin commit: aproximada" if git.get("sucio")
               else "sin cambios" if git.get("sucio") is False else "sin saber si había cambios sin commit")
     return huella, f"commit {commit[:7]} ({estado})"
+
+
+def codigo_del_run(meta: dict) -> tuple[str | None, str | None]:
+    """INV-72: la huella del código del agente y, si no la guardó la corrida, de qué commit se sacó."""
+    return _huella_del_run(meta, "huella_codigo", version_agente.huella_codigo)
+
+
+def conocimiento_del_run(meta: dict) -> tuple[str | None, str | None]:
+    """INV-72: la huella del corpus de la guía y el glosario (y su búsqueda), como la del código."""
+    return _huella_del_run(meta, "huella_conocimiento", version_agente.huella_conocimiento)
 
 
 def ubicar(relativa: str) -> Path | None:
@@ -335,6 +344,7 @@ def run_de_archivo(ruta: Path, historia: str | None = None) -> dict:
 
     info = meta.get("modelo_info") or {}
     huella_codigo, codigo_de = codigo_del_run(meta)
+    huella_conocimiento, _ = conocimiento_del_run(meta)
     params = {
         "modelo": meta["modelo"], "digest": info.get("digest") or meta.get("digest"), "ollama": meta.get("ollama"),
         "modo": meta.get("modo"), "razonamiento": meta.get("razonamiento"), "num_ctx": meta.get("num_ctx"),
@@ -347,6 +357,7 @@ def run_de_archivo(ruta: Path, historia: str | None = None) -> dict:
         "proveedor": meta.get("proveedor"), "region": meta.get("region"), "endpoint": meta.get("endpoint"),
         # INV-72: las palancas encendidas (la guarda de agrupación…) y el código del agente
         "mejoras": meta.get("mejoras") or "ninguna", "huella_codigo": huella_codigo,
+        "huella_conocimiento": huella_conocimiento,
     }
     params = {k: str(v) for k, v in params.items() if v is not None}
     modelo_base = meta["modelo"].split(" (")[0]
@@ -377,7 +388,8 @@ def run_de_archivo(ruta: Path, historia: str | None = None) -> dict:
             "| Métrica | Valor | Meta | ¿Cumple? |", "| --- | --- | --- | --- |"]
     nota += [f"| {n} | {v} | {m} | {'' if c == '' else ('sí' if c else '**no**')} |" for n, v, m, c in filas_meta]
     nota += ["", f"**Agente:** prompt `{meta.get('huella_prompt') or 'sin huella'}`, catálogo "
-             f"`{meta.get('huella_catalogo') or 'sin huella'}`, código `{huella_codigo or 'sin dato'}`"
+             f"`{meta.get('huella_catalogo') or 'sin huella'}`, código `{huella_codigo or 'sin dato'}`, conocimiento "
+             f"`{huella_conocimiento or 'sin dato'}`"
              + (f" (sacado del {codigo_de})" if codigo_de else "") + f", mejoras: {params['mejoras']}"
              + (", con verificación" if meta.get("verificar") else "") + "."]
     if bloques:

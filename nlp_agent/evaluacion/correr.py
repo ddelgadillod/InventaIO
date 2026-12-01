@@ -218,6 +218,7 @@ async def correr(args, transport: httpx.MockTransport | None = None, credenciale
         "tipo": "sonda" if args.preguntas else "completa", "git": procedencia.git(),
         # INV-72: el código del agente con el que corrió (agente/ y herramientas/, también si hay cambios sin commit)
         **({"huella_codigo": h} if (h := version_agente.huella_codigo()) else {}),
+        **({"huella_conocimiento": h} if (h := version_agente.huella_conocimiento()) else {}),
         "inicio": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     detenida, gastado = None, 0.0

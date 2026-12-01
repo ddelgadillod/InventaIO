@@ -295,12 +295,16 @@ python -m evaluacion.registro_mlflow evaluacion/resultados/<carpeta>/*.jsonl --h
 
 Desde INV-72, MLflow guarda la evolución del agente y no solo sus corridas:
 
-- **Qué es una versión del agente:** el modelo, el prompt, el catálogo, el razonamiento, el código del agente, las mejoras
-  encendidas y la verificación. Si cambia una de esas partes, es otra versión.
+- **Qué es una versión del agente:** el modelo, el prompt, el catálogo, el razonamiento, el código del agente, su
+  conocimiento, las mejoras encendidas y la verificación. Si cambia una de esas partes, es otra versión.
   - El código se resume en `huella_codigo`, que cubre `agente/` y `herramientas/` (`evaluacion/version_agente.py`) y
     tiene en cuenta los cambios sin commit.
   - Las corridas viejas no la guardaron. La toman de su commit, y la etiqueta `huella_codigo_de` dice de cuál y si había
     cambios sin commit.
+  - El conocimiento se resume en `huella_conocimiento`: el corpus que consulta Vera (`conocimiento/corpus.json`, que se
+    arma desde la guía de uso y el glosario) y el código de la búsqueda (`conocimiento/*.py`). Cambiar la guía cambia
+    lo que Vera responde aunque el código del agente sea el mismo (por ejemplo, la guía sin IVA del PR #82). Desde el
+    1-dic-2026; las corridas anteriores la toman de su commit, como la del código.
   - `mejoras` es otro parámetro del run: «ninguna» o la lista encendida, por ejemplo `agrupacion`.
 - **Corrida incompleta:** si una corrida se detiene antes de tiempo, queda con `tipo` igual a `incompleta` y no se compara.
 - **Comparaciones (`tipo` igual a `comparacion`):** cada comparación pareada con su base es un run en el experimento de la
@@ -320,7 +324,8 @@ Desde INV-72, MLflow guarda la evolución del agente y no solo sus corridas:
   inv82-b) entran sin cifras en pesos si `INVENTAIO_HECHOS_DIR` los encuentra.
 - **Despliegues (experimento `inventaio-despliegues`):**
   - un run por cada despliegue de develop a staging que hizo GitHub Actions, con el commit, el PR, la historia, el
-    resultado, el código del agente desplegado, las mejoras que enciende y las versiones de la evolución con ese código;
+    resultado, el código y el conocimiento del agente desplegado, las mejoras que enciende y las versiones de la
+    evolución que coinciden;
   - un run por cada prueba de humo del chat (`tipo` igual a `humo-chat`): preguntas al chat desplegado, ligadas al
     despliegue de su commit, con lo que respondió sin cifras en pesos.
   - Los despliegues anteriores al trabajo automático (24-nov) se hacían a mano y no aparecen.
@@ -334,6 +339,7 @@ python -m evaluacion.comparar --manifiesto --mlflow                 # las compar
 python -m evaluacion.documentar_mlflow                              # conjuntos, versiones y evolución
 python -m evaluacion.documentar_mlflow --reconstruir                # si cambia qué cuenta como versión (respaldar antes)
 python -m evaluacion.despliegues_mlflow                             # los despliegues de Actions que falten
+python -m evaluacion.despliegues_mlflow --actualizar                # sus versiones, tras reconstruir la evolución
 INVENTAIO_CLAVES_PRUEBA=~/.config/inventaio/claves-staging.json python -m evaluacion.humo_chat \
     --url https://<staging> --salida ~/InventaIO/evidencias/humo-chat/<fecha>.json --mlflow --historia INV-xx
 ```
