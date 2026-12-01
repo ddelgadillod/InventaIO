@@ -385,6 +385,28 @@ INICIO_GLOSARIO = "Esto dice el glosario del negocio:"
 MAX_CARACTERES_GLOSARIO = 700
 
 
+NUMERO_SECCION = re.compile(r"(?<![\d.])(\d{1,2}\.\d{1,2})(?![\d])")
+
+
+def con_cita(texto: str, resultados: list[Any]) -> str:
+    """INV-72 (decisión del usuario del 1-dic): si la búsqueda trajo fragmentos de la guía de uso y la respuesta no
+    nombra ninguna de sus secciones, termina con la línea de la fuente del primero («Fuente: Guía de uso, sección …»).
+    Si la respuesta dice que no tiene la información, no se agrega nada."""
+    citas = [f for r in resultados if isinstance(r, dict) and r.get("resultado") == "encontrado"
+             for f in r.get("fragmentos") or [] if isinstance(f, dict) and f.get("cita") and f.get("seccion")]
+    if not citas or _sin_informacion(texto):
+        return texto
+    nombradas = set(NUMERO_SECCION.findall(texto))
+    if any(m.group(1) in nombradas for f in citas if (m := NUMERO_SECCION.search(f["seccion"]))):
+        return texto
+    return f"{texto.rstrip()}\n\n{citas[0]['cita']}"
+
+
+def _sin_informacion(texto: str) -> bool:
+    t = _normal(texto)
+    return any(frase in t for frase in NO_HAY_DATOS)
+
+
 def respaldo_glosario(resultados: list[Any]) -> str | None:
     """C5 (24-oct): el respaldo de una respuesta del glosario cita el fragmento y su fuente; sin esto decía «No hay
     datos para esa pregunta», aunque el glosario sí había respondido (h2-08)."""
