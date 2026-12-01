@@ -101,6 +101,7 @@ updates:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
       # nginx: las versiones impares (1.31, 1.33…) son mainline; la estable cambia
-      # una vez al año (1.30 → 1.32) y se sube a mano
+      # una vez al año (1.30 → 1.32) y se sube a mano. Desde el 1-dic-2026 la web
+      # usa 1.31 de forma temporal (ver frontend/Dockerfile)
       - dependency-name: nginxinc/nginx-unprivileged
         update-types: ["version-update:semver-minor", "version-update:semver-major"]

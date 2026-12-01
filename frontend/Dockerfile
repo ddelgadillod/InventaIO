@@ -20,7 +20,9 @@ RUN npm run build
 # Nginx sin root (INV-24, D8): la variante oficial "unprivileged" corre como el
 # usuario nginx (101) y escucha en 8080, porque sin root no puede abrir el 80.
 # En producción no publica puertos: Caddy, delante, pone el TLS (INV-34)
-FROM nginxinc/nginx-unprivileged:1.30-alpine
+# Mainline (1.31) de forma temporal, desde el 1-dic-2026: la estable 1.30 se quedó en 1.30.6, con cuatro fallas
+# corregidas en 1.30.7, que no salió. Se vuelve a la estable cuando haya 1.30.7 o 1.32 (ver .trivyignore)
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # La base del 19-oct trae brotli-libs 1.2.0-r1, con CVE-2026-111497 (CRITICAL,
 # corregida en 1.2.1-r0): se actualiza aquí hasta que la base la incluya
 USER root
