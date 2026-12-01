@@ -49,9 +49,10 @@ def test_palabras_normalizadas():
 
 
 def test_hit3_y_fuera_del_glosario():
-    """Criterio 7 (≥ 0,8) y criterio 4: lo que el glosario no tiene no devuelve nada."""
+    """Criterio 7 (≥ 0,8) y criterio 4: lo que el glosario no tiene no devuelve nada. INV-72 (criterio 3): el glosario
+    se mantiene en hit@3 = 1,0."""
     aciertos = [x["esperado"] in [e.fragmento["id"] for e in INDICE.responde(x["consulta"])] for x in CONSULTAS["dentro"]]
-    assert len(aciertos) >= 60 and sum(aciertos) / len(aciertos) >= 0.8
+    assert len(aciertos) >= 60 and all(aciertos), [x["consulta"] for x, a in zip(CONSULTAS["dentro"], aciertos) if not a]
     assert all(INDICE.responde(x["consulta"]) == [] for x in CONSULTAS["fuera"])
     ids = {f["id"] for f in INDICE.fragmentos}
     assert {x["esperado"] for x in CONSULTAS["dentro"]} <= ids

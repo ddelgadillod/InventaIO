@@ -64,3 +64,47 @@ async def test_una_pregunta_de_datos_sin_consultar_no_cambia(ctx):
     llm = Guion("¿De cuál sucursal quiere el stock?")
     _, r, _ = await _responder(ctx, llm, "¿Puedes decirme el stock del arroz?")
     assert not r.guia_por_codigo and r.llamadas == [] and "Fuente:" not in r.texto
+
+
+# --- Tarea 5 de INV-72: lo que el CI comprueba sin modelo ---
+
+class _Ctx:
+    pregunta = None
+
+
+async def _respuesta_con_cita(pregunta):
+    """Lo que haría el bucle con una respuesta que no nombra la sección: la búsqueda con la pregunta y con_cita."""
+    from agente.fidelidad import con_cita
+    ctx = _Ctx()
+    ctx.pregunta = pregunta
+    resultado = (await GLOSARIO.ejecutar(ctx, GLOSARIO.validar({"consulta": pregunta}))).para_modelo
+    return con_cita("Así se hace en la aplicación.", [resultado])
+
+
+@pytest.mark.parametrize("version", ["guia", "guia-dev"])
+async def test_la_cita_presente_en_la_guia(version):
+    """Criterio 2, sin modelo: la respuesta de uso termina citando una sección esperada en al menos el 90 % de las
+    preguntas (el 1-dic: 33 de 35 en la aceptación y 15 de 15 en el desarrollo)."""
+    import re
+
+    from evaluacion.conjunto import cargar
+    preguntas = cargar("local", version).preguntas
+    citadas = 0
+    for p in preguntas:
+        final = await _respuesta_con_cita(p.pregunta)
+        cita = re.search(r"\nFuente: Guía de uso, sección (\d+\.\d+)", final)    # sin fragmento de la guía, no hay
+        citadas += bool(cita) and cita.group(1) in p.seccion_esperada
+    assert citadas / len(preguntas) >= 0.9
+
+
+@pytest.mark.parametrize(("version", "minimo"), [("abstencion-dev", 8), ("abstencion", 17)])
+def test_la_abstencion_intacta(version, minimo):
+    """Criterio 3, sin modelo: las preguntas que nada cubre no traen fragmentos. La excepción conocida es abs-14
+    (el teléfono de un administrador), que trae la sección de permisos; el agente se abstiene igual por la regla de
+    datos de otros usuarios del prompt (100 % de abstención el 1-dic)."""
+    from conocimiento.bm25 import Indice
+    from evaluacion.conjunto import cargar
+    indice = Indice.desde_archivo()
+    preguntas = cargar("local", version).preguntas
+    vacias = [p.id for p in preguntas if indice.responde(p.pregunta) == []]
+    assert len(vacias) >= minimo and set(p.id for p in preguntas) - set(vacias) <= {"abs-14"}
