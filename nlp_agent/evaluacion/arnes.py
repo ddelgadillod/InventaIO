@@ -82,6 +82,7 @@ class Corrida:
     error: str | None = None
     razonamiento_filtrado: bool = False
     llamadas_en_texto: int = 0                                # INV-33: escritas como texto y recuperadas por el bucle
+    guia_por_codigo: bool = False                             # INV-72: preguntó por Vera sin consultar; el código consultó
     tokens_prompt_max: int = 0                                # el presupuesto de una ronda (INV-32, criterio 12)
     tokens_respuesta: int = 0
     ms_total: float = 0.0
@@ -144,6 +145,7 @@ async def correr_pregunta(
     c.rondas, c.llamadas, c.texto = r.rondas, r.llamadas, r.texto.strip()
     c.tokens_prompt_max, c.tokens_respuesta, c.ms_modelo = r.tokens_prompt_max, r.tokens_respuesta, r.ms_modelo
     c.razonamiento_filtrado, c.llamadas_en_texto = r.razonamiento_filtrado, r.llamadas_en_texto
+    c.guia_por_codigo = r.guia_por_codigo
     c.ms_total = round((time.monotonic() - inicio) * 1000, 1)
     if real:
         c.resultados = r.resultados      # no se pueden reconstruir: se guardan para recalificar

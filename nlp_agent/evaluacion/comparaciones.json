@@ -140,6 +140,20 @@
       "nuevo": "evidencias/INV-72-vera/resultados/2026-11-26_dic2025-inv72-v1-ronda6/qwen.qwen3-32b-v1_0_nube_real.jsonl",
       "equivalencias": true,
       "equivalencias_de": "d882b8e"
+    },
+    {
+      "historia": "INV-72",
+      "motivo": "La cita de la sección de la guía (tarea 2): campo propio, línea por código, búsqueda también con la pregunta, consulta por código en las preguntas sobre Vera y la regla del prompt. Regla de adopción con las equivalencias de la ronda 5",
+      "base": "evidencias/inv40-corridas-base-staging-18nov/2026-11-18_staging-base-v1/qwen.qwen3-32b-v1_0_nube_real.jsonl",
+      "nuevo": "evidencias/resultados-agente/2026-12-01_dic2025-inv72-cita3-v1/qwen.qwen3-32b-v1_0_nube_real.jsonl",
+      "equivalencias": true,
+      "equivalencias_de": "d882b8e"
+    },
+    {
+      "historia": "INV-72",
+      "motivo": "La cita de la sección en el conjunto de aceptación de la guía: la versión desplegada (1 corrida) frente a la de la cita (3 corridas)",
+      "base": "evidencias/resultados-agente/2026-12-01_dic2025-inv72-guia-base/qwen.qwen3-32b-v1_0_nube_real.jsonl",
+      "nuevo": "evidencias/resultados-agente/2026-12-01_dic2025-inv72-cita3-guia/qwen.qwen3-32b-v1_0_nube_real.jsonl"
     }
   ]
 }
