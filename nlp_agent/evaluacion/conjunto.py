@@ -84,6 +84,12 @@ class Pregunta(BaseModel):
     # que debe salir entre los 3 primeros fragmentos y citarse en la respuesta
     sin_respuesta: bool = False
     seccion_esperada: list[str] = Field(default_factory=list)
+    # INV-72, búsqueda híbrida (docs/INV-72-rag-hibrido.md): la respuesta corta sacada de la guía con que el juez mide
+    # el recall del contexto y la similitud semántica; el estilo («¿es posible…?» se cuenta aparte) y si la pregunta
+    # también pide datos que trae una herramienta (las dos cosas, decisión del usuario del 1-dic)
+    respuesta_referencia: str | None = None
+    estilo: Literal["uso", "es_posible"] | None = None
+    pide_datos: bool = False
 
     @model_validator(mode="after")
     def _coherente(self):

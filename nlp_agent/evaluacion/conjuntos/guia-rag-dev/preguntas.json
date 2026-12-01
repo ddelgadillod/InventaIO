@@ -1,0 +1,795 @@
+{
+ "version": "guia-rag-dev",
+ "fecha_datos": "2025-12-31",
+ "estado": "borrador del 1-dic-2026: lo revisa el usuario antes de congelar; no se mide hasta congelarlo (docs/INV-72-rag-hibrido.md, sección 5)",
+ "descripcion": "Conjunto de decisión de la búsqueda híbrida (INV-72, criterio 5): 30 preguntas de uso en lenguaje natural, con su sección y una respuesta de referencia sacada de la guía, y 10 sin respuesta cercanas al tema. Escritas por el agente con la guía a la vista y revisadas por el usuario. No se usa para calibrar.",
+ "preguntas": [
+  {
+   "id": "rd-01",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "me sale que hay demasiados intentos fallidos y no me deja entrar aunque ya puse bien la clave, que hago?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "10.2",
+    "12.1"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Después de varios intentos fallidos seguidos, el acceso se bloquea por unos minutos. Hay que esperar ese tiempo, aunque la clave sea la correcta."
+  },
+  {
+   "id": "rd-02",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "el administrador de una sucursal puede ver lo de las otras sedes?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "10.2",
+    "20.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "No. El administrador de sucursal solo ve la suya; el gerente y el administrador de bodega ven todas las ubicaciones. El permiso lo revisa el Core API en cada consulta, en las pantallas y en Vera."
+  },
+  {
+   "id": "rd-03",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "por que las ventas del dia no son las de hoy sino de otra fecha",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "10.3",
+    "12.2"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Porque en la aplicación «hoy» es la fecha de la foto de inventario, y «Ventas del día» son las de ese día. La foto cambia cuando se carga un inventario nuevo."
+  },
+  {
+   "id": "rd-04",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "un pedido puede llegar un domingo?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "10.3"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. Los domingos y los festivos con venta cuentan como días hábiles; hacia adelante solo se excluyen el primero de enero y el Viernes Santo."
+  },
+  {
+   "id": "rd-05",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "que es la rama del modelo que sale junto al pronostico?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.1",
+    "12.6"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Es el grupo en que el modelo pone al producto según cómo se vende: demanda intermitente, estable no perecedera o estable perecedera. Predicciones muestra la rama y su interpretación junto a cada pronóstico."
+  },
+  {
+   "id": "rd-06",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "puedo ver el pronostico de un producto para todo el mes y no solo para 15 dias?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.1",
+    "17.2"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "El pronóstico es siempre a 15 días hábiles: no hay selector de horizonte. A Vera se le puede pedir un rango, como «hasta fin de mes»; es una aproximación que reparte el pronóstico de 15 días o encadena varias ventanas."
+  },
+  {
+   "id": "rd-07",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "por que un producto sale con urgencia distinta en predicciones y en recomendaciones?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.2"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Pasa cuando el producto está en el borde de un corte: Predicciones redondea los días a un decimal antes de comparar, y Recomendaciones compara el valor exacto y cuenta lo que ya viene en camino por traslado."
+  },
+  {
+   "id": "rd-08",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "que significa la x que sale al lado del estado de un producto",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.2",
+    "12.10"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "La ✕ es el estado Crítico. El estado se escribe con texto y símbolo, no solo con color: ✓ OK, ⚠ Bajo, ✕ Crítico y ◆ Inconsistencia."
+  },
+  {
+   "id": "rd-09",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "cuanto se demora en llegar un traslado de la bodega a mi tienda",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.3"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Si no hay días fijos de salida, un traslado llega 2 días hábiles después de la foto."
+  },
+  {
+   "id": "rd-10",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "cuantos dias se demora el proveedor en entregar un pedido",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "El plazo del proveedor es de 5 días hábiles para todos. Es un supuesto, porque todavía no hay datos reales de compras."
+  },
+  {
+   "id": "rd-11",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "que tipos de alertas maneja el sistema",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.5",
+    "21.1",
+    "12.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Por reglas hay cinco tipos: inconsistencia de inventario, stock crítico, stock bajo, sin movimiento y rotación baja, cada una con urgencia crítica, alta o media. Con IA hay dos: riesgo de desabastecimiento y sobrestock previsto."
+  },
+  {
+   "id": "rd-12",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "no encuentro donde se cierra la sesion",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.1"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Abajo en el menú lateral, debajo del nombre y el rol de la persona, están «Cambiar contraseña» y «Cerrar sesión»."
+  },
+  {
+   "id": "rd-13",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "como hago para ver los datos de otra sucursal",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.1",
+    "12.2"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Con el selector de ubicación, arriba a la derecha, que cambia todas las cifras. Lo tienen el gerente y el administrador de bodega; el administrador de sucursal no lo tiene y solo ve la suya."
+  },
+  {
+   "id": "rd-14",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "que es la linea MA 7d en la grafica de ventas del inicio",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.2"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Es el promedio móvil de 7 días, que suaviza los altibajos de la tendencia de ventas de los últimos 30 días en el Dashboard."
+  },
+  {
+   "id": "rd-15",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "es posible ver cuales son los productos que mas se vendieron este mes?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.2",
+    "16.1"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": true,
+   "respuesta_referencia": "Sí. El Dashboard muestra los cinco productos que más valor vendieron en el mes, y Vera puede consultar los productos más vendidos."
+  },
+  {
+   "id": "rd-16",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "las ventas que muestra la aplicacion tienen iva incluido?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.2",
+    "12.5"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "No. Toda la historia se guarda sin IVA, como el reporte actual del punto de venta; el valor vendido y el margen van sin IVA."
+  },
+  {
+   "id": "rd-17",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "es posible saber si la bodega tiene un producto que le falta a mi sucursal?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.3",
+    "11.3"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. En Inventario, la columna «Stock Bodega» dice cuánto tiene la Bodega Central del mismo producto, es decir, si hay de dónde trasladar; el detalle del producto también muestra el stock en la Bodega."
+  },
+  {
+   "id": "rd-18",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "se pueden ver las ventas por semana?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.5"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. En Reportes la agrupación puede ser por día, semana o mes, con las fechas Desde y Hasta o con los atajos Mes, Trimestre, Año y Todo."
+  },
+  {
+   "id": "rd-19",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "por que dice que el margen de algunas ventas es estimado",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.5"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Algunas líneas del reporte de origen traían un costo de más de 3 veces su precio. Esas líneas toman el costo típico del mismo producto en sus otras ventas y quedan marcadas; su margen es una estimación hasta que el negocio las corrija en el punto de venta."
+  },
+  {
+   "id": "rd-20",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "que son las barras azules cuando miro lo que se va a vender de un producto",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.6"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Son lo vendido en cada una de las últimas ocho ventanas de 15 días hábiles, sin devoluciones. La barra clara con borde punteado es el pronóstico."
+  },
+  {
+   "id": "rd-21",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "se puede bajar a excel la lista de traslados sugeridos?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.7"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. En Recomendaciones, en la pestaña Transferencias, el botón «Exportar CSV» descarga todas las filas que pasan los filtros, con el formato de Excel de Colombia (punto y coma y coma decimal)."
+  },
+  {
+   "id": "rd-22",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "que quiere decir necesidad via la bodega",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.7"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Es una tarjeta de Compras con una sucursal elegida: dice cuánto de las compras a la Bodega es para esa sucursal. En esas líneas la cantidad es la de toda la compra a la Bodega."
+  },
+  {
+   "id": "rd-23",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "vera puede hacer pedidos o cambiar algo del inventario?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "16.1"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "No. Vera es de solo lectura: no cambia nada en el sistema. Responde sobre los mismos datos que las pantallas."
+  },
+  {
+   "id": "rd-24",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "vera ve lo mismo que yo o puede ver todo?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "17.2",
+    "20.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Ve lo mismo que quien pregunta: consulta el Core API con el permiso de esa persona, así que no puede ver más que ella."
+  },
+  {
+   "id": "rd-25",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "cuanto texto le puedo escribir a vera en un mensaje",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "17.6"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Cada mensaje admite hasta 2.000 caracteres."
+  },
+  {
+   "id": "rd-26",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "es posible abrir a vera sin usar el mouse?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "20.1",
+    "20.6"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. Se abre con el atajo Alt+V; al abrirla, el foco va al campo de la pregunta, Enter envía y Escape la cierra."
+  },
+  {
+   "id": "rd-27",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "si pregunto por un producto que solo se vende en diciembre el pronostico sirve?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "17.2"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "El modelo no usa el calendario: pronostica con la historia reciente, así que un producto de temporada puede salir en cero. Por eso Vera muestra lo vendido en las mismas fechas del año anterior y avisa si el pronóstico queda muy por debajo."
+  },
+  {
+   "id": "rd-28",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "que pasa si escribo mal el nombre de un producto",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "16.1"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Si no lo encuentra, Vera lo busca con una letra de diferencia y dice qué buscó, por ejemplo «Busqué arroz»."
+  },
+  {
+   "id": "rd-29",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "en que se diferencian las alertas con ia de las otras",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "21.1",
+    "21.2",
+    "11.5"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Las alertas con IA miran hacia adelante con el pronóstico (riesgo de desabastecimiento y sobrestock previsto) y dicen qué hacer; las de reglas miran el inventario actual. La marca «IA» las distingue, y algunas coinciden («También por reglas»)."
+  },
+  {
+   "id": "rd-30",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "es posible ver cuanto margen deja cada categoria este año contra el anterior?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "16.1",
+    "12.5"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": true,
+   "respuesta_referencia": "Sí. Vera lo responde en una sola pregunta, con la conclusión primero y después la tabla y la gráfica; en Reportes está la distribución por categorías."
+  },
+  {
+   "id": "rd-31",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "como imprimo las etiquetas con el precio de los productos?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía; comparte «precio»"
+  },
+  {
+   "id": "rd-32",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "cual es el numero de soporte para reportar una falla de la aplicacion?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía; comparte «falla»"
+  },
+  {
+   "id": "rd-33",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "abstencion",
+   "pregunta": "como programo un conteo de inventario para el proximo mes?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía; comparte «conteo» e «inventario»"
+  },
+  {
+   "id": "rd-34",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "la aplicacion tiene modo oscuro?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía"
+  },
+  {
+   "id": "rd-35",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "se puede poner la aplicacion en ingles?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía; en forma de «¿se puede…?»"
+  },
+  {
+   "id": "rd-36",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "abstencion",
+   "pregunta": "como le subo una foto a un producto?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía; comparte «foto» (la foto de inventario)"
+  },
+  {
+   "id": "rd-37",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "como saco una factura electronica desde la aplicacion?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía; comparte «facturación electrónica» (la línea «Sin sucursal»)"
+  },
+  {
+   "id": "rd-38",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "cada cuanto se hace copia de seguridad de los datos?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía"
+  },
+  {
+   "id": "rd-39",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "abstencion",
+   "pregunta": "como conecto la balanza de la sucursal con la aplicacion?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía"
+  },
+  {
+   "id": "rd-40",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "cuantos puntos de fidelizacion tiene un cliente?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía y de los datos"
+  }
+ ]
+}
