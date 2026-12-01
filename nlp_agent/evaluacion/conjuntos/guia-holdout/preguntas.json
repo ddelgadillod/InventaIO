@@ -1,0 +1,334 @@
+{
+  "version": "guia-holdout",
+  "fecha_datos": "2025-12-31",
+  "estado": "congelado el 1-dic-2026, antes de medir: 15 preguntas redactadas por el agente a pedido del usuario, reescritas y validadas por él (11 con sus palabras); la sección esperada la propuso el agente sin correr la búsqueda y el usuario la aprobó",
+  "descripcion": "Confirmación de la guía de uso de INV-72 (criterio 1): hit@3 sin modelo y, con el agente, la cita de la sección. Escritas con ayuda del agente: no es una confirmación limpia.",
+  "preguntas": [
+    {
+      "id": "hg-01",
+      "rol": "gerente",
+      "sucursal_usuario": null,
+      "tipo": "herramienta",
+      "pregunta": "Es posible ver cuánto vendió cada sede este año, mes por mes. ¿Cómo?",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "12.5",
+        "16.1"
+      ],
+      "bloque": "A",
+      "nota": "Indicar que si y que el proceso es determinar año, obtener metricas por mes por sucursal y mostrarlo de forma entriquecida y ordenada"
+    },
+    {
+      "id": "hg-02",
+      "rol": "admin_sucursal",
+      "sucursal_usuario": "GLORIETA",
+      "tipo": "herramienta",
+      "pregunta": "Hay algun cambio entre ventas pasadas y recientes?",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "12.5",
+        "12.2"
+      ],
+      "bloque": "B",
+      "nota": "Informar que ahora todo el historial se guarda sin IVA, como el reporte actual del punto de venta; los años que venían con IVA bajaron"
+    },
+    {
+      "id": "hg-03",
+      "rol": "admin_bodega",
+      "sucursal_usuario": "BODEGA_CENTRAL",
+      "tipo": "herramienta",
+      "pregunta": "Quiero saber si vera puede recuperar la hoja de vida o reporte de un producto como el precio, cuánto hay y cuánto se va a vender",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "16.1"
+      ],
+      "bloque": "C",
+      "nota": "Indicar que Vera arma la ficha del producto: precio, costo y margen, stock por ubicación, demanda esperada, alertas y ventas recientes por sucursal, dependiendo de roles y permisos e imprime ese reporte"
+    },
+    {
+      "id": "hg-04",
+      "rol": "admin_sucursal",
+      "sucursal_usuario": "LA 21",
+      "tipo": "herramienta",
+      "pregunta": "Cómo puedo ver los productos en rojo para mi sucursal?",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "12.3"
+      ],
+      "bloque": "A",
+      "nota": "Decir que en el inventario se debe filtrar por estado y recuperar estado Crítico"
+    },
+    {
+      "id": "hg-05",
+      "rol": "gerente",
+      "sucursal_usuario": null,
+      "tipo": "herramienta",
+      "pregunta": "¿Por qué el Dashboard dice que tengo tantos productos en riesgo? ¿De dónde sale ese número?",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "11.2",
+        "12.2"
+      ],
+      "bloque": "B",
+      "nota": "Que «En riesgo» suma los productos en estado Bajo y Crítico; los de stock negativo no cuentan porque son inconsistencias"
+    },
+    {
+      "id": "hg-06",
+      "rol": "admin_bodega",
+      "sucursal_usuario": "BODEGA_CENTRAL",
+      "tipo": "herramienta",
+      "pregunta": "como puedo pasar a ver las alertas desde el celular?",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "12.1",
+        "12.10"
+      ],
+      "bloque": "A",
+      "nota": "informa al usuario la forma de acceder a las allertas desde la pantalla actual"
+    },
+    {
+      "id": "hg-07",
+      "rol": "admin_sucursal",
+      "sucursal_usuario": "PRINCIPAL",
+      "tipo": "herramienta",
+      "pregunta": "si escribo parte del nombre de un producto es posible encontrarlo?",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "12.3",
+        "16.1"
+      ],
+      "bloque": "C",
+      "nota": "Buscar el producto con las coincidencias mas cercanas o por categoria"
+    },
+    {
+      "id": "hg-08",
+      "rol": "admin_sucursal",
+      "sucursal_usuario": "LA 21",
+      "tipo": "herramienta",
+      "pregunta": "Quiero saber si es posible obtener un reporte de productos que se sugieren trasladar desde bodega",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "12.7",
+        "16.1"
+      ],
+      "bloque": "A",
+      "nota": "Indicar que si y que el procedimiento es buscar recomendaciones de traslado desde bodega a 21 y mostrarlo de forma ordena o tabulada o por tarjetas si es posibe"
+    },
+    {
+      "id": "hg-09",
+      "rol": "admin_sucursal",
+      "sucursal_usuario": "PRINCIPAL",
+      "tipo": "herramienta",
+      "pregunta": "Es posible ver las alertas de IA exclusivamente",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "21.2",
+        "12.4"
+      ],
+      "bloque": "A",
+      "nota": "Indicar que Alertas IA esta la seccion Alertas y luego «Con IA»"
+    },
+    {
+      "id": "hg-10",
+      "rol": "admin_bodega",
+      "sucursal_usuario": "BODEGA_CENTRAL",
+      "tipo": "herramienta",
+      "pregunta": "por qué una compra me sale urgente si todavía me queda producto?",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "11.4"
+      ],
+      "bloque": "B",
+      "nota": "Que la urgencia depende de los días hábiles que alcanza el stock: urgente si se agota en 5 días hábiles o menos"
+    },
+    {
+      "id": "hg-11",
+      "rol": "gerente",
+      "sucursal_usuario": null,
+      "tipo": "herramienta",
+      "pregunta": "Es posible obtener el historico comparativo de ventas de als distintas sucursales en distintos años?",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "16.1"
+      ],
+      "bloque": "C",
+      "nota": "Indicar que sí y que lo que puede hacer es combinar las ventas, la agrupación por año y sucursal y la comparación, y responde con la conclusión primero"
+    },
+    {
+      "id": "hg-12",
+      "rol": "admin_sucursal",
+      "sucursal_usuario": "GLORIETA",
+      "tipo": "herramienta",
+      "pregunta": "puedo buscar productos por codigo de factura o codigo de barras?",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "12.3"
+      ],
+      "bloque": "A",
+      "nota": "Indicar que en por nombre, parte nombre por coincidencias o codigo"
+    },
+    {
+      "id": "hg-13",
+      "rol": "gerente",
+      "sucursal_usuario": null,
+      "tipo": "herramienta",
+      "pregunta": "A que se refieren cantidades negativas en existencia",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "11.5",
+        "11.2"
+      ],
+      "bloque": "B",
+      "nota": "Indicar que son inconsistencias de inventario y que deben ser corroboradas con el inventario fisico"
+    },
+    {
+      "id": "hg-14",
+      "rol": "admin_sucursal",
+      "sucursal_usuario": "LA 21",
+      "tipo": "herramienta",
+      "pregunta": "Desde cuando se cuenta el pronostico de venta de un producto?",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "17.2",
+        "11.1",
+        "10.3"
+      ],
+      "bloque": "C",
+      "nota": "El pronóstico parte de hoy con los datos hasta la última fecha cargada, y Vera avisa si los datos no llegan a hoy"
+    },
+    {
+      "id": "hg-15",
+      "rol": "gerente",
+      "sucursal_usuario": null,
+      "tipo": "herramienta",
+      "pregunta": "Puedo ver las compras mas importantes y que se deben hacer ya?",
+      "esperado": [
+        {
+          "herramienta": "buscar_en_glosario",
+          "argumentos": {},
+          "opcionales": {
+            "consulta": "*"
+          }
+        }
+      ],
+      "seccion_esperada": [
+        "12.7",
+        "11.4"
+      ],
+      "bloque": "A",
+      "nota": "Indicar que se debe ir Recomendaciones, pestaña Compras, filtre por urgencia"
+    }
+  ]
+}
