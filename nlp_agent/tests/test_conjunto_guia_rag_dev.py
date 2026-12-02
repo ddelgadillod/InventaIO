@@ -35,10 +35,10 @@ def test_las_secciones_esperadas_existen_en_la_guia():
 
 def test_el_preregistro_esta_congelado():
     """La regla de adopción no cambia después de medir sin declararlo (docs/INV-72-rag-hibrido.md): si se enmienda, se
-    actualiza esta huella en el mismo commit y la enmienda queda escrita en el documento. Enmienda 1 (1-dic): la segunda
-    ronda."""
+    actualiza esta huella en el mismo commit y la enmienda queda escrita en el documento. Enmiendas del 1-dic: la 1 (segunda
+    ronda) y la 2 (tercera ronda)."""
     doc = Path(__file__).resolve().parents[2] / "docs" / "INV-72-rag-hibrido.md"
-    assert hashlib.sha256(doc.read_bytes()).hexdigest() == "24515830e572a809776fcedeaf1436903da0aa5fadd4e20b2eec66cd918d3ead"
+    assert hashlib.sha256(doc.read_bytes()).hexdigest() == "64ffce92d0336b7df4db9515cbe4d3baece7d12152e3ecc755a334ed2346017e"
 
 
 def test_la_segunda_ronda_congelada_y_con_la_misma_mezcla():

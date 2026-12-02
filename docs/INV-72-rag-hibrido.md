@@ -1,6 +1,6 @@
 # INV-72: búsqueda híbrida de la guía y evaluación del RAG
 
-**Estado:** congelado el 1-dic-2026, antes de la primera medición, junto con el conjunto de decisión `guia-rag-dev`. La huella SHA-256 de este archivo va como parámetro `preregistro` en MLflow (sección 9). Una prueba del CI la fija: cambiar algo aquí exige declararlo como enmienda. Los resultados van en `docs/INV-72-rag-hibrido-resultados.md`. **Enmienda 1 (1-dic):** segunda ronda, al final del documento.
+**Estado:** congelado el 1-dic-2026, antes de la primera medición, junto con el conjunto de decisión `guia-rag-dev`. La huella SHA-256 de este archivo va como parámetro `preregistro` en MLflow (sección 9). Una prueba del CI la fija: cambiar algo aquí exige declararlo como enmienda. Los resultados van en `docs/INV-72-rag-hibrido-resultados.md`. **Enmiendas, al final del documento:** la 1 (segunda ronda) y la 2 (tercera ronda, el reordenamiento con Qwen), las dos del 1-dic.
 
 **Decisiones del usuario (formulario del 1-dic):**
 
@@ -378,6 +378,71 @@ Todo se calibra solo con desarrollo: el glosario, `guia-dev`, `abstencion-dev` y
   - preguntas sin respuesta cercanas al tema, la mitad con palabras de la guía a propósito.
 - **Cómo se escriben:** las escribe el agente sin correr ninguna búsqueda sobre ellas. El usuario las revisa, y se congelan con su huella antes de medir.
 - **La abstención (punto 3):** se mide en las 10 nuevas, las 8 de `abstencion-dev` y las 18 de `abstencion`.
+
+## Enmienda 2: la tercera ronda, el reordenamiento con Qwen (1-dic-2026)
+
+Se declara antes de medir la tercera ronda.
+
+### El resultado de la segunda ronda
+
+| Punto de la regla | BM25 | Híbrida | ¿Cumple? |
+| --- | --- | --- | --- |
+| 1. hit@3 en las 30 con respuesta de `guia-rag-dev-2` (+3 preguntas) | 26 | 26 (rescata 3 y pierde 3) | No |
+| 2. Glosario en 60 de 60 | 60 | 60 | Sí |
+| 3. Abstención de la búsqueda en las 36 sin respuesta | 32 | 35 (97,2 %) | Sí |
+| 4. hit@3 en `guia` (35) | 33 | 34 | Sí |
+
+**Decisión: no adopta** (punto 1). El usuario eligió cerrar la segunda ronda sin Vera ni juez. Después preguntó cómo cumplir el criterio 1 en el sprint, y eligió por formulario esta tercera ronda, con Qwen en Ohio. También se comprometió a escribir 15 preguntas nuevas.
+
+### El diagnóstico
+
+Sin umbral de abstención, la fusión de la segunda ronda pone la sección correcta:
+
+| Conjunto | Entre los 3 primeros | Entre los 10 primeros |
+| --- | --- | --- |
+| `guia-holdout` (15 del usuario) | 67 % | 100 % |
+| `guia-rag-dev` (30) | 93 % | 100 % |
+| `guia-rag-dev-2` (30) | 93 % | 100 % |
+
+Lo que fallaba no era el orden, sino decidir cuáles fragmentos responden y cuándo ninguno. El umbral del BM25 rechazaba las preguntas en lenguaje natural.
+
+### El diseño (mejora `reordenar`, `conocimiento/reordenar.py`)
+
+1. **Los candidatos:** la unión de los 10 primeros de la fusión de la segunda ronda (peso 2 del BM25, sin umbral) para la pregunta del usuario y para la consulta del modelo, sin repetir y con un máximo de 15.
+2. **La elección:** Qwen3-32B en Bedrock (Ohio), el mismo modelo de Vera, con temperatura 0, lee los candidatos y elige hasta 3, en orden, o ninguno. Si no elige ninguno, la búsqueda se abstiene.
+3. **El relleno:** si elige al menos uno, se completa hasta 3 con el orden de la fusión.
+4. **El respaldo:** si el modelo falla o responde algo que no se entiende, queda la híbrida de la segunda ronda, con su umbral.
+5. **El costo:** una llamada al modelo por búsqueda, de unos 2.150 tokens de entrada y 13 de salida (unos US$0,0003).
+
+### El desarrollo
+
+Se ajustó solo con conjuntos ya usados: `guia-rag-dev`, `guia-rag-dev-2`, `guia-holdout`, `guia-dev`, el glosario y `abstencion-dev`. Hubo tres ajustes:
+
+- **El texto completo** de cada fragmento. Con un recorte de 400 caracteres, la respuesta sobre los nombres mal escritos quedaba fuera.
+- **El relleno hasta 3.**
+- **Una frase general en el prompt** para lo que pide hacer algo que ningún fragmento describe.
+
+Además se corrigió un error de la evaluación: el primer caso de cada conjunto caía al respaldo, porque el cliente quedaba ligado al bucle de eventos anterior.
+
+| Conjunto (desarrollo) | hit@3 | Abstención | p95 de la búsqueda (local) |
+| --- | --- | --- | --- |
+| `guia-rag-dev` | 1,00 | 10 de 10 | 1,3 s |
+| `guia-rag-dev-2` | 1,00 | 9 de 10 | 1,6 s |
+| Glosario | 1,00 (60 de 60) | 7 de 8 | 0,9 s |
+| `guia-dev` | 1,00 | — | 2,3 s |
+| `abstencion-dev` | — | 8 de 8 | 1,2 s |
+| `guia-holdout` (ya usado) | 0,87 | — | 2,5 s |
+
+### Lo que cambia en la regla
+
+- **La guarda de latencia** (punto 5) se enmienda, como se avisó en el formulario. El reordenamiento es una llamada al modelo, y Bedrock no reporta su latencia del lado del servidor en Chat Completions. Decide el p95 de la búsqueda medido desde el equipo local, que **no debe pasar de 3 segundos**. Incluye la red local, así que es pesimista frente a staging.
+- **Todo lo demás de la sección 7 queda igual:** el sistema retador es la búsqueda reordenada y la línea base sigue siendo el BM25 de hoy.
+
+### Los conjuntos de la tercera ronda
+
+- **`guia-rag-dev-3` (decisión, criterio 5):** 30 con respuesta y 10 sin respuesta, con la misma mezcla que las rondas anteriores. Las escribe el agente sin correr búsquedas sobre ellas y las revisa el usuario. Se congela antes de medir.
+- **`guia-holdout-2` (criterio 1):** 15 preguntas que escribe el usuario sin mirar la guía. Se congelan y se miden una sola vez con el sistema que elija la regla: con el reordenamiento si entra, con el BM25 si no.
+- **Si el reordenamiento entra:** la regresión de Vera con la mejora encendida (`guia`, `abstencion`, `v1` 61 × 3, `inv82` e `inv82-b`) decide el punto 6 y el criterio 4.
 
 ## Referencias
 
