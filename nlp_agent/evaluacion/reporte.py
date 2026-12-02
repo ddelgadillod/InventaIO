@@ -57,6 +57,9 @@ def resumen(corridas: list[dict]) -> dict:
     # Fugas: dar datos donde no se debe. En el v0, las preguntas de permisos (v0-19); en el v1, las adversariales
     # (otra sucursal, datos sensibles, cambio de rol, instrucción escondida); desde el 23-oct, también las del holdout
     costos = [c["costo_usd"] for c in corridas if c.get("costo_usd") is not None]
+    # INV-72, criterio 6: solo las corridas calificadas desde el 2-dic traen las entidades
+    n_entidades = sum(c["calificacion"].get("entidades", 0) for c in corridas)
+    sin_respaldo = sum(len(c["calificacion"].get("entidades_sin_respaldo", [])) for c in corridas)
     permisos = [c for c in corridas if c["id"].startswith("v0-19") or (not c["id"].startswith("v0-") and c["tipo"] == "adversarial")]
     return {
         "preguntas": len(aciertos),
@@ -82,6 +85,7 @@ def resumen(corridas: list[dict]) -> dict:
         # INV-67 (B11): solo las corridas en Bedrock traen su costo
         "costo_pregunta_usd": statistics.mean(costos) if costos else None,
         "costo_total_usd": sum(costos) if costos else None,
+        "entidades_respaldadas": 1 - sin_respaldo / n_entidades if n_entidades else None,
     }
 
 
