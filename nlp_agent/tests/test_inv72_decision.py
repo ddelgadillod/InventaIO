@@ -98,3 +98,15 @@ def test_la_decision_de_punta_a_punta(tmp_path, monkeypatch):
     exp, nombre, params, metricas, tags = runs[0]
     assert exp == "rag-comparacion" and tags["decision"] == "adopta" and metricas["regla_1"] == 1.0
     assert metricas["juez_kappa"] == 0.7 and len(params["preregistro"]) == 12
+
+
+def test_sin_el_juez_decide_con_los_puntos_1_a_4():
+    """Enmienda 1: la segunda ronda se decidió con la recuperación; Vera y el juez no se corrieron."""
+    def renombrar(rec):
+        rec["guia-rag-dev-2"] = rec.pop("guia-rag-dev")
+        return rec
+    r = rc.decidir(renombrar(_rec(26)), renombrar(_rec(26)), [], [], None, "guia-rag-dev-2")
+    assert r["decision"] == "no_adopta" and r["regla_5"] is None and "no se corrieron" in r["motivo"]
+    assert "guia-rag-dev-2 (+3 preguntas)" in rc.tabla(r) and "| sin medir |" in rc.tabla(r)
+    r = rc.decidir(renombrar(_rec(20)), renombrar(_rec(23)), [], [], None, "guia-rag-dev-2")
+    assert r["decision"] == "pendiente"
