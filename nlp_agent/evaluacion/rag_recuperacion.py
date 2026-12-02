@@ -115,6 +115,14 @@ async def buscar_hibrida(h: Hibrida, texto: str) -> dict:
             "cosenos": [(i, round(c, 4)) for i, c in b.cosenos[:K_MAX]]}
 
 
+async def buscar_reordenada(r, texto: str) -> dict:
+    """Tercera ronda (enmienda 2): la híbrida sin umbral da los candidatos y Qwen elige hasta 3 o ninguno."""
+    b = await r.buscar(texto)
+    return {"ranking": [e.fragmento for e in b.encontrados], "pasa": bool(b.encontrados), "modo": b.modo, "puntaje": None,
+            "ms": round(b.ms, 1), "error": b.error, "candidatos": b.candidatos, "elegidos": b.elegidos,
+            "tokens_entrada": b.tokens_entrada, "tokens_salida": b.tokens_salida}
+
+
 # --- Las métricas de una pregunta (sección 6.1) ---
 
 def medir(item: Item, ranking: list[dict], n_relevantes: int) -> dict:
@@ -158,9 +166,14 @@ def resumen(filas: list[dict]) -> dict:
     if puntajes_pos and puntajes_neg:
         a, lo, hi = est.auc_con_intervalo(puntajes_pos, puntajes_neg)
         salida.update({"auc": a, "auc_ic_inf": lo, "auc_ic_sup": hi})
-    respaldo = [f for f in filas if f.get("modo") == "bm25" and f.get("sistema") == "hibrida"]
-    if filas and filas[0].get("sistema") == "hibrida":
-        salida["respaldo_bm25"] = len(respaldo)
+    sistema = filas[0].get("sistema") if filas else None
+    if sistema in ("hibrida", "reordenada"):
+        # cuántas veces se usó el respaldo: el BM25 solo (híbrida) o la híbrida sin reordenar (reordenada)
+        salida["respaldo_bm25" if sistema == "hibrida" else "respaldo_hibrida"] = sum(
+            1 for f in filas if f.get("modo") != sistema)
+        if sistema == "reordenada":
+            salida["tokens_entrada"] = sum(f.get("tokens_entrada") or 0 for f in filas)
+            salida["tokens_salida"] = sum(f.get("tokens_salida") or 0 for f in filas)
         ms = sorted(f["ms"] for f in filas if f.get("ms") is not None)
         if ms:
             salida["busqueda_ms_p50"] = ms[len(ms) // 2]
@@ -179,7 +192,12 @@ def n_relevantes(item: Item, fragmentos: list[dict]) -> int:
 async def evaluar(sistema: str, conjunto: str, indice: Indice, h: Hibrida | None) -> list[dict]:
     filas = []
     for it in items(conjunto):
-        r = buscar_bm25(indice, it.texto) if sistema == "bm25" else await buscar_hibrida(h, it.texto)
+        if sistema == "bm25":
+            r = buscar_bm25(indice, it.texto)
+        elif sistema == "reordenada":
+            r = await buscar_reordenada(h, it.texto)
+        else:
+            r = await buscar_hibrida(h, it.texto)
         fila = {"sistema": sistema, "conjunto": conjunto, "id": it.id, "pregunta": it.texto, "sin_respuesta": it.sin_respuesta,
                 "esperado": it.fragmento or ",".join(sorted(it.secciones)), **{k: v for k, v in r.items() if k != "ranking"},
                 "top": [f["id"] for f in r["ranking"]],
@@ -338,12 +356,12 @@ def _hibrida(proveedor, umbral: float | None) -> Hibrida:
 def main(argv: list[str] | None = None) -> int:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("accion", choices=["calibrar", "medir"])
-    a.add_argument("--sistema", choices=["bm25", "hibrida"], default="hibrida")
+    a.add_argument("--sistema", choices=["bm25", "hibrida", "reordenada"], default="hibrida")
     a.add_argument("--conjunto", nargs="+", default=["guia-rag-dev"])
     a.add_argument("--proveedor", choices=["titan", "simulado"], default="titan")
     a.add_argument("--region", default="us-east-2")
     a.add_argument("--umbral", type=float, help="el umbral del coseno; por defecto, el calibrado en conocimiento/hibrida.py")
-    a.add_argument("--ronda", type=int, choices=[1, 2], default=1,
+    a.add_argument("--ronda", type=int, choices=[1, 2, 3], default=1,
                    help="calibrar: 1, el umbral del coseno; 2, el peso del BM25 y la cobertura sin coseno (enmienda 1)")
     a.add_argument("--mlflow", action="store_true")
     a.add_argument("--tracking-uri", default=os.environ.get("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000"))
@@ -401,9 +419,19 @@ def main(argv: list[str] | None = None) -> int:
 
     umbral = args.umbral if args.umbral is not None else modulo_hibrida.UMBRAL_COSENO
     indice = Indice.desde_archivo()
-    h = _hibrida(proveedor, umbral) if args.sistema == "hibrida" else None
+    h = _hibrida(proveedor, umbral) if args.sistema != "bm25" else None
+    if args.sistema == "reordenada":
+        from conocimiento.reordenar import Reordenador
+        from core.config import Settings
+        from llm.bedrock import ClienteBedrock
+        h = Reordenador(h, ClienteBedrock(Settings(LLM_PROVEEDOR="bedrock", BEDROCK_REGION=args.region)))
+    # Todos los conjuntos en un mismo bucle de eventos: el cliente de Bedrock del reordenador queda ligado al bucle
+    # en que se creó, y con un bucle por conjunto la primera llamada de cada uno fallaba (desarrollo, 1-dic)
+    async def todos():
+        return {c: await evaluar(args.sistema, c, indice, h) for c in args.conjunto}
+    por_conjunto = asyncio.run(todos())
     for conjunto in args.conjunto:
-        filas = asyncio.run(evaluar(args.sistema, conjunto, indice, h))
+        filas = por_conjunto[conjunto]
         r = resumen(filas)
         nombre = f"{args.sistema}_{conjunto}"
         archivos = escribir(args.salida / f"{hoy}_{nombre}", nombre, filas, r)
