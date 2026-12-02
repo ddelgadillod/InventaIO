@@ -23,7 +23,7 @@ infra/
 | Web | CloudFront con su nombre (`dxxxx.cloudfront.net`) mientras llega el dominio (P6). La CSP y HSTS salen de `frontend/nginx/cabeceras-seguridad.conf` |
 | Rol de la máquina | `inventaio-staging-ec2`, el que ya existía: se adopta con bloques `import` y gana Parameter Store, el agente de CloudWatch y la escritura en `volcados/` |
 | Avisos | Correo para el fallo del sistema (la recupera), el de la instancia (la reinicia), CPU, créditos de CPU, memoria y disco |
-| Horario | Encendido de lunes a viernes a las 7:00 y apagado a las 23:00, hora de Bogotá |
+| Horario | Encendido de lunes a viernes a las 14:00 y apagado todos los días a las 22:00, hora de Bogotá (desde el 1-dic; antes, de 7:00 a 23:00) |
 | Copias | Una instantánea del disco cada día a las 22:30, guardada 7 días |
 
 **Costo estimado de staging:** ~US$18 al mes, con la máquina encendida 264 horas. Mientras conviven la máquina de compose y la nueva, unos US$10 más.
@@ -102,7 +102,7 @@ En lo que sigue, `<tag>` es `sha-` más los 7 primeros caracteres del último co
    - la memoria con `kubectl top pods -n inventaio` y `free -m`, para decidir entre t3.medium y t3.large;
    - que el agente llegue a Bedrock y la API no llegue a los metadatos de la máquina;
    - las alarmas en «OK» (CloudWatch → Alarmas);
-   - el apagado de las 23:00 y el encendido de las 7:00, con `journalctl -u inventaio-al-dia` después de encender;
+   - el apagado de las 22:00 y el encendido de las 14:00, con `journalctl -u inventaio-al-dia` después de encender;
    - la primera instantánea del disco, que se toma a las 22:30.
 
 ## Reconstruir o cambiar

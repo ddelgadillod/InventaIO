@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # InventAI/o — Al encender, la máquina se pone al día con develop (P16 del plan de staging en k3s:
 # docs/INFRA-k3s-serverless-requerimientos.md). De noche staging está apagado y el workflow «Desplegar» solo avisa que
-# no desplegó, aunque la web en S3 sí quede al día; a las 7:00 la máquina despliega el último commit de develop.
+# no desplegó, aunque la web en S3 sí quede al día; a las 14:00 la máquina despliega el último commit de develop.
 #
 # Lo corre el servicio inventaio-al-dia (despliegue/systemd/inventaio-al-dia.service, que instala preparar_k3s.sh en
 # staging) como ec2-user al arrancar. A mano: bash /opt/inventaio/repo/scripts/al_dia.sh
