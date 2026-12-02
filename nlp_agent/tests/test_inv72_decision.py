@@ -110,3 +110,16 @@ def test_sin_el_juez_decide_con_los_puntos_1_a_4():
     assert "guia-rag-dev-2 (+3 preguntas)" in rc.tabla(r) and "| sin medir |" in rc.tabla(r)
     r = rc.decidir(renombrar(_rec(20)), renombrar(_rec(23)), [], [], None, "guia-rag-dev-2")
     assert r["decision"] == "pendiente"
+
+
+def test_la_tercera_ronda_mide_la_latencia_local():
+    """Enmienda 2: con el reordenamiento decide el p95 local de la búsqueda (≤ 3 s)."""
+    def con_ms(rec, ms):
+        for filas in rec.values():
+            for f in filas:
+                f["ms"] = ms
+        return rec
+    r = rc.decidir(_rec(20), con_ms(_rec(23), 2500.0), _juez(), _juez(), True, sistema="reordenada")
+    assert r["decision"] == "adopta" and r["busqueda_ms_local_p95"] == 2500.0
+    r = rc.decidir(_rec(20), con_ms(_rec(23), 3500.0), _juez(), _juez(), True, sistema="reordenada")
+    assert r["decision"] == "no_adopta" and r["regla_5_partes"]["latencia"] == 0

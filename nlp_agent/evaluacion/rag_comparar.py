@@ -37,6 +37,8 @@ TOLERANCIA_CITA = 0.05
 # Formulario del 1-dic: decide el p95 de lo que la búsqueda híbrida tardaría dentro de AWS (la latencia de Bedrock del
 # embedding más el cómputo); el p95 local de punta a punta se reporta y no decide (la red local suma de 0,3 a 4 s)
 TOLERANCIA_P95_MS = 1000.0
+# Enmienda 2 (tercera ronda): con el reordenamiento decide el p95 de la búsqueda medido desde el equipo local
+TOLERANCIA_P95_LOCAL_MS = 3000.0
 
 
 def leer_recuperacion(raiz: Path, fecha: str, sistema: str, conjunto: str) -> list[dict]:
@@ -48,6 +50,7 @@ def leer_recuperacion(raiz: Path, fecha: str, sistema: str, conjunto: str) -> li
         f["pasa"] = f["pasa"] == "True"
         f["hit_3"] = int(f["hit_3"]) if f.get("hit_3") not in (None, "") else None
         f["ms_aws"] = float(f["ms_aws"]) if f.get("ms_aws") not in (None, "") else None
+        f["ms"] = float(f["ms"]) if f.get("ms") not in (None, "") else None
     return filas
 
 
@@ -77,10 +80,10 @@ def _diferencia(juez_b: list[dict], juez_h: list[dict], nombre: str) -> tuple[fl
 
 
 def decidir(rec_b: dict[str, list[dict]], rec_h: dict[str, list[dict]], juez_b: list[dict], juez_h: list[dict],
-            juez_valido: bool | None, decision: str = "guia-rag-dev") -> dict:
+            juez_valido: bool | None, decision: str = "guia-rag-dev", sistema: str = "hibrida") -> dict:
     """Los puntos 1 a 5 de la regla (sección 7). `rec_*` son las filas por pregunta de cada conjunto; `decision`, el
     conjunto de decisión (guia-rag-dev-2 en la segunda ronda). Sin las corridas del juez, el punto 5 queda sin medir."""
-    r: dict = {"conjunto_decision": decision}
+    r: dict = {"conjunto_decision": decision, "sistema": sistema}
     # 1. Principal: hit@3 en las 30 con respuesta del conjunto de decisión
     hb, hh = _hits(rec_b[decision]), _hits(rec_h[decision])
     ids = sorted(hb)
@@ -132,10 +135,16 @@ def decidir(rec_b: dict[str, list[dict]], rec_h: dict[str, list[dict]], juez_b: 
     pb, ph = _p95(juez_b), _p95(juez_h)
     if pb is not None and ph is not None:            # informativo: la red local lo infla
         r.update({"p95_ms_local_bm25": pb, "p95_ms_local_hibrida": ph, "d_p95_ms_local": ph - pb})
-    aws = sorted(f["ms_aws"] for f in rec_h[decision] if f.get("ms_aws") is not None)
-    if aws:
-        r["busqueda_ms_aws_p95"] = aws[min(len(aws) - 1, int(math.ceil(0.95 * len(aws))) - 1)]
-        partes["latencia"] = r["busqueda_ms_aws_p95"] <= TOLERANCIA_P95_MS
+    if sistema == "reordenada":         # enmienda 2: el p95 local de la búsqueda
+        local = sorted(f["ms"] for f in rec_h[decision] if f.get("ms") is not None)
+        if local:
+            r["busqueda_ms_local_p95"] = local[min(len(local) - 1, int(math.ceil(0.95 * len(local))) - 1)]
+            partes["latencia"] = r["busqueda_ms_local_p95"] <= TOLERANCIA_P95_LOCAL_MS
+    else:
+        aws = sorted(f["ms_aws"] for f in rec_h[decision] if f.get("ms_aws") is not None)
+        if aws:
+            r["busqueda_ms_aws_p95"] = aws[min(len(aws) - 1, int(math.ceil(0.95 * len(aws))) - 1)]
+            partes["latencia"] = r["busqueda_ms_aws_p95"] <= TOLERANCIA_P95_MS
     r["regla_5"] = int(all(partes.values()) and {"abstencion", "cita_esperada", "latencia"} <= set(partes))
     r["regla_5_partes"] = {k: int(v) for k, v in partes.items()}
     r["juez_valido"] = juez_valido
@@ -174,17 +183,18 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--juez-hibrida", type=Path)
     a.add_argument("--decision", default="guia-rag-dev", help="el conjunto de decisión (guia-rag-dev-2 en la segunda ronda)")
     a.add_argument("--ronda", type=int, default=1)
+    a.add_argument("--sistema", choices=["hibrida", "reordenada"], default="hibrida", help="el retador del BM25")
     a.add_argument("--kappa", type=Path, help="el kappa.json de la validación del juez")
     a.add_argument("--mlflow", action="store_true")
     a.add_argument("--tracking-uri", default=os.environ.get("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000"))
     args = a.parse_args(argv)
     conjuntos = (args.decision, "glosario", "guia", "abstencion-dev", "abstencion")
-    rec = {s: {c: leer_recuperacion(args.recuperacion, args.fecha, s, c) for c in conjuntos} for s in ("bm25", "hibrida")}
+    rec = {s: {c: leer_recuperacion(args.recuperacion, args.fecha, s, c) for c in conjuntos} for s in ("bm25", args.sistema)}
     kappa = json.loads(args.kappa.read_text(encoding="utf-8")) if args.kappa else {}
     valido = bool(kappa.get("juez_valido")) if kappa else None
     juez_b = leer_juez(args.juez_bm25) if args.juez_bm25 else []
     juez_h = leer_juez(args.juez_hibrida) if args.juez_hibrida else []
-    r = decidir(rec["bm25"], rec["hibrida"], juez_b, juez_h, valido, args.decision)
+    r = decidir(rec["bm25"], rec[args.sistema], juez_b, juez_h, valido, args.decision, args.sistema)
     r.update({k: v for k, v in kappa.items() if k.startswith("juez_")})
     carpeta = args.recuperacion / (f"{dt.date.today().isoformat()}_decision" + (f"_ronda{args.ronda}" if args.ronda > 1 else ""))
     carpeta.mkdir(parents=True, exist_ok=True)
@@ -203,7 +213,8 @@ def main(argv: list[str] | None = None) -> int:
                   "juez_bm25": args.juez_bm25.name if args.juez_bm25 else "sin medir",
                   "juez_hibrida": args.juez_hibrida.name if args.juez_hibrida else "sin medir"}
         tags = {"historia": "INV-72", "decision": r["decision"], "regla_6": "pendiente", "juez_valido": str(valido)}
-        nombre = "BM25 frente a híbrida" + (f" · ronda {args.ronda}" if args.ronda > 1 else "")
+        retador = "reordenada" if args.sistema == "reordenada" else "híbrida"
+        nombre = f"BM25 frente a {retador}" + (f" · ronda {args.ronda}" if args.ronda > 1 else "")
         run = c.crear_run(exp, nombre, ahora, params, metricas, tags)
         for archivo in ("decision.json", "decision.md"):
             c.subir(run, carpeta / archivo)

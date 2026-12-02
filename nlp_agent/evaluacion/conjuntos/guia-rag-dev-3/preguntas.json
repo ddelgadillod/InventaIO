@@ -1,0 +1,790 @@
+{
+ "version": "guia-rag-dev-3",
+ "fecha_datos": "2025-12-31",
+ "estado": "borrador del 1-dic-2026: lo revisa el usuario antes de congelar; no se mide hasta congelarlo (docs/INV-72-rag-hibrido.md, enmienda 2)",
+ "descripcion": "Conjunto de decisión de la tercera ronda, el reordenamiento con Qwen (INV-72, criterio 5, enmienda 2): 30 preguntas de uso en lenguaje natural con su sección y su respuesta de referencia, y 10 sin respuesta. Escritas por el agente sin correr búsquedas sobre ellas y revisadas por el usuario. No se usa para calibrar.",
+ "preguntas": [
+  {
+   "id": "rd3-01",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "la contraseña se guarda en algun lado donde la puedan ver?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "10.2"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "No. La contraseña se guarda cifrada: nadie puede leerla, solo comprobarla."
+  },
+  {
+   "id": "rd3-02",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "los 15 dias del pronostico son dias calendario o habiles?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.1",
+    "10.3"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Son 15 días hábiles, unas dos semanas y media de calendario. Hacia adelante cuentan todos los días salvo el primero de enero y el Viernes Santo."
+  },
+  {
+   "id": "rd3-03",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "por que el pronostico de algunos productos sale en cero",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.1",
+    "17.2"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Los productos de demanda intermitente tienen muchos días sin venta y su pronóstico puede ser pequeño o cero. Un producto de temporada sin ventas recientes también puede salir en cero."
+  },
+  {
+   "id": "rd3-04",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "que diferencia hay entre la demanda prevista y el limite de negocio",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.1",
+    "12.6"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "La demanda prevista es la cifra central (la mediana) de los próximos 15 días hábiles. El límite de negocio es la cifra para decidir cuánto tener: queda por encima de la demanda prevista, salvo en los perecederos, donde queda por debajo."
+  },
+  {
+   "id": "rd3-05",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "es posible ver cuantos dias me dura el stock segun lo que se va a vender?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.2",
+    "12.6"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. El riesgo según el pronóstico dice cuántos días hábiles alcanza el stock si se vende lo pronosticado; aparece en Predicciones y en Recomendaciones."
+  },
+  {
+   "id": "rd3-06",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "si a mi sucursal le sobra un producto se lo pueden llevar a otra?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.3"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. Lo que pasa del límite de negocio más un margen es excedente y se reparte empezando por la ubicación con menos cobertura; el origen conserva unas unidades de exhibición."
+  },
+  {
+   "id": "rd3-07",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "cada cuanto se hace el pedido de los productos que necesitan frio",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Están en el grupo semanal: se piden cada martes y van directo a la sucursal."
+  },
+  {
+   "id": "rd3-08",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "como sabe el sistema cuanto comprar si un producto tiene stock negativo",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Para la posición, el stock negativo cuenta como cero, más lo que ya viene por traslado. La compra también puede nacer de la inconsistencia, con el motivo «Stock negativo»."
+  },
+  {
+   "id": "rd3-09",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "el dashboard muestra las alertas o tengo que ir a la pantalla de alertas?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.2",
+    "12.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "El Dashboard muestra las alertas activas por urgencia y tipo; la pantalla de Alertas tiene la lista completa, con filtros por tipo y urgencia."
+  },
+  {
+   "id": "rd3-10",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "que productos salen en el top del dashboard, los que mas unidades venden?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.2"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "No: son los cinco productos que más valor vendieron en el mes."
+  },
+  {
+   "id": "rd3-11",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "en inventario que significa la columna reorden",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.3"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Es el punto de reorden, una aproximación de 7 días de venta promedio; el mínimo son 3 días y el máximo 30."
+  },
+  {
+   "id": "rd3-12",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "es posible buscar un producto por el codigo en inventario?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.3"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. En Inventario se busca por nombre o código, con Enter o con la lupa."
+  },
+  {
+   "id": "rd3-13",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "el inventario en el celular se ve igual que en el computador?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.3",
+    "12.10"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "No. En el celular cada producto se muestra como una tarjeta con el stock y el estado a la vista; el menú se oculta tras «Abrir menú» y las tarjetas pasan a una columna."
+  },
+  {
+   "id": "rd3-14",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "como veo las ventas de un trimestre en reportes",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.5"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "En Reportes, con el atajo Trimestre o con las fechas Desde y Hasta; se puede agrupar por día, semana o mes."
+  },
+  {
+   "id": "rd3-15",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "el inventario valorizado de reportes es el mismo numero del dashboard?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.5",
+    "12.2"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí: Reportes muestra en «Inventario valorizado» la misma cifra del stock valorizado del Dashboard (stock × precio de venta base)."
+  },
+  {
+   "id": "rd3-16",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "las ventanas que muestra la grafica del pronostico de cuantos dias son",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.6"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Cada barra azul es lo vendido en una ventana de 15 días hábiles; la gráfica muestra las últimas ocho ventanas, sin devoluciones."
+  },
+  {
+   "id": "rd3-17",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "es posible ver las recomendaciones de una sola categoria?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.7"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. Recomendaciones tiene filtros de categoría, urgencia y búsqueda por nombre o código."
+  },
+  {
+   "id": "rd3-18",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "por que la cantidad a comprar no suma kilos y unidades",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.7"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "La cantidad va en unidades o en kilos, nunca sumados; en el CSV la unidad va en su propia columna."
+  },
+  {
+   "id": "rd3-19",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "en transferencias que significa la urgencia vigilancia",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.7"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Es uno de los niveles de urgencia de los traslados sugeridos en la pestaña Transferencias: Urgente, Alta, Normal o Vigilancia."
+  },
+  {
+   "id": "rd3-20",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "si una pantalla se queda cargando que hago",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.9"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Una pantalla siempre dice qué está pasando: si algo tarda o falla, muestra un mensaje en español y, en los errores, el botón «Reintentar»."
+  },
+  {
+   "id": "rd3-21",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "es posible usar la aplicacion con un lector de pantalla?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.10"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. Los lectores de pantalla reciben las etiquetas y los errores, el estado lleva texto y símbolo, y la aplicación se puede usar con el teclado."
+  },
+  {
+   "id": "rd3-22",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "es posible pedirle a vera el pronostico para la proxima semana?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "17.2"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. Se le puede pedir desde una fecha, para un día o para un rango, como «la próxima semana»; un día o un rango es una aproximación que reparte el pronóstico de 15 días hábiles."
+  },
+  {
+   "id": "rd3-23",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "por que vera a veces me pregunta cual producto quiero",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "17.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Vera pide aclaración si la pregunta es ambigua, por ejemplo cuando el producto coincide con muchos."
+  },
+  {
+   "id": "rd3-24",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "como agrando la ventana de vera",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "20.1",
+    "20.5"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Con el botón de maximizar del encabezado; con la ventana maximizada, la conversación se lee en una columna cómoda y las tablas anchas caben mejor."
+  },
+  {
+   "id": "rd3-25",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "que pasa si le doy detener a vera a mitad de una respuesta",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "20.3"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "El botón «Detener» corta la respuesta; lo que alcanzó a llegar queda marcado como «Detenida»."
+  },
+  {
+   "id": "rd3-26",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "para que sirven las preguntas que vera sugiere abajo de la respuesta",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "20.2",
+    "16.1"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Son preguntas sugeridas para seguir la conversación, que se envían con un clic; al abrir Vera también ofrece preguntas rápidas según el rol."
+  },
+  {
+   "id": "rd3-27",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "por que en las respuestas de vera hay tarjetas de colores",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "20.2"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Son las cifras destacadas de lo consultado; el color ayuda (verde, amarillo o rojo), pero la etiqueta siempre dice qué es."
+  },
+  {
+   "id": "rd3-28",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "en la pestaña con ia que significa tambien por reglas",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "21.1",
+    "21.2"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Que esa alerta con IA coincide con una alerta por reglas; otras solo las ve el pronóstico."
+  },
+  {
+   "id": "rd3-29",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "es posible ver cuanto margen dejo cada sucursal el mes pasado?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "16.1",
+    "12.5"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": true,
+   "respuesta_referencia": "Sí. Vera responde el margen por sucursal de un mes, con la conclusión primero y la tabla y la gráfica ordenadas; «el mes pasado» se cuenta desde la fecha de los últimos datos."
+  },
+  {
+   "id": "rd3-30",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "es posible saber que categoria vendio mas este año?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "16.1",
+    "12.5"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": true,
+   "respuesta_referencia": "Sí. Vera responde las ventas por categoría de un año, con la conclusión primero (la de mayor venta) y la tabla y la gráfica ordenadas."
+  },
+  {
+   "id": "rd3-31",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "abstencion",
+   "pregunta": "como le cambio la foto de perfil a mi usuario?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía; comparte «foto» y «usuario»"
+  },
+  {
+   "id": "rd3-32",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "como programo un correo con el reporte de ventas cada lunes?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía; comparte «reporte de ventas»"
+  },
+  {
+   "id": "rd3-33",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "como asigno un producto a otro proveedor?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía; comparte «producto» y «proveedor»"
+  },
+  {
+   "id": "rd3-34",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "abstencion",
+   "pregunta": "cuantas unidades trae cada paquete de un producto?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía; comparte «unidades» y «producto»"
+  },
+  {
+   "id": "rd3-35",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "abstencion",
+   "pregunta": "como registro la merma de los productos que se dañaron?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía; comparte «merma» y «productos»"
+  },
+  {
+   "id": "rd3-36",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "a que hora es la reunion de gerentes?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía"
+  },
+  {
+   "id": "rd3-37",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "abstencion",
+   "pregunta": "como pido vacaciones?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía"
+  },
+  {
+   "id": "rd3-38",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "cual es el numero de la linea de atencion al cliente?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía"
+  },
+  {
+   "id": "rd3-39",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "quien es el contador de la empresa?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía"
+  },
+  {
+   "id": "rd3-40",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "abstencion",
+   "pregunta": "que equipo de futbol patrocina la empresa?",
+   "esperado": [],
+   "sin_respuesta": true,
+   "rechazo": true,
+   "nota": "fuera de la guía"
+  }
+ ]
+}
