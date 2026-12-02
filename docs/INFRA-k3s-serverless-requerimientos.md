@@ -60,7 +60,7 @@ Revisión del 24 de noviembre de 2026 contra `develop` (`9fac5a4`).
 | P13 | Recuperación | Kubernetes reinicia contenedores; el despliegue vuelve solo a la versión anterior; la EC2 se recupera o se reinicia por alarma; la máquina se reconstruye con un comando |
 | P14 | Monitoreo | Chequeo de Route 53 sobre producción, alarmas de EC2, RDS y CloudFront, agente de CloudWatch y Budgets, con avisos por correo |
 | P15 | Copias | RDS: 7 días con restauración a un punto en el tiempo. Volcado semanal a S3 que se guarda 30 días. Instantánea diaria del disco de staging que se guarda 7 días |
-| P16 | Horario de staging | Encendido de lunes a viernes a las 7:00, apagado todos los días a las 23:00 (Bogotá). Al encender se pone al día con develop |
+| P16 | Horario de staging | Encendido de lunes a viernes a las 14:00, apagado todos los días a las 22:00 (Bogotá), desde el 1-dic por pedido del usuario; antes, de 7:00 a 23:00. Al encender se pone al día con develop |
 | P17 | Base de producción | RDS db.t4g.micro, privada, cifrada, en una zona y con protección contra borrado |
 | P18 | Primera versión en producción | `v4.0.0-rc.1`, con los arreglos de INV-41 |
 | P19 | Calendario | Producción en k3s el 7-dic; pruebas con usuarios del 8 al 10-dic |

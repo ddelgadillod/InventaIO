@@ -51,10 +51,11 @@ module "ambiente" {
   # adopta y la actualiza en su lugar, sin borrarla: la máquina de compose no pierde Bedrock ni un momento (H32)
   politica_maquina = "Policy"
 
-  # P16: de lunes a viernes a las 7:00 y todos los días a las 23:00, hora de Bogotá
+  # P16: de lunes a viernes a las 14:00 y todos los días a las 22:00, hora de Bogotá (pedido del usuario del 1-dic;
+  # antes, de 7:00 a 23:00)
   horario = {
-    encender = "cron(0 7 ? * MON-FRI *)"
-    apagar   = "cron(0 23 * * ? *)"
+    encender = "cron(0 14 ? * MON-FRI *)"
+    apagar   = "cron(0 22 * * ? *)"
   }
   # Staging se puede reconstruir: sin protección contra el borrado
   proteger_borrado = false
