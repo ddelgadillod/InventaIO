@@ -1627,6 +1627,18 @@ class RecomendarTraslados(Herramienta):
                          data=tabla(self.etiqueta(p), self.COLUMNAS, filas, total) if filas else None, fecha_dato=fecha)
 
 
+MAX_FRAGMENTOS_GLOSARIO = 5          # INV-72: los 3 de la consulta del modelo y los nuevos de la pregunta, hasta 5
+
+
+def _cita(fragmento: dict) -> dict:
+    """INV-72 (tarea 2): la sección de la guía en un campo propio y la línea que la cita, lista para copiar."""
+    seccion = fragmento.get("seccion")
+    if not seccion:
+        return {}
+    corta = seccion.split(" · ", 1)[-1]                 # «Parte II · 12.7 Recomendaciones» → «12.7 Recomendaciones»
+    return {"seccion": corta, "cita": f"Fuente: Guía de uso, sección {corta}."}
+
+
 class BuscarEnGlosario(Herramienta):
     """INV-31: definiciones y reglas del negocio con su fuente (criterios 3 y 4). El índice BM25 se arma
     una vez desde conocimiento/corpus.json, que va en la imagen."""
@@ -1653,15 +1665,23 @@ class BuscarEnGlosario(Herramienta):
 
     async def ejecutar(self, ctx, p):
         encontrados = self.indice().responde(p.consulta)
+        pregunta = (getattr(ctx, "pregunta", None) or "").strip()
+        if pregunta and pregunta.lower() != p.consulta.strip().lower():
+            # INV-72 (decisión del usuario del 1-dic): el modelo suele acortar la pregunta a una o dos palabras
+            # («pronóstico») y así solo aparece el glosario; con la pregunta del usuario aparece también la guía
+            vistos = {e.fragmento["id"] for e in encontrados}
+            encontrados += [e for e in self.indice().responde(pregunta) if e.fragmento["id"] not in vistos]
+            encontrados = encontrados[:MAX_FRAGMENTOS_GLOSARIO]
         if not encontrados:
             return Resultado(para_modelo={
                 "resultado": "sin_resultados", "consulta": p.consulta,
                 "indicacion": "El glosario no tiene esa información: dilo y no la inventes. Ofrece lo que sí puedes consultar."})
         return Resultado(para_modelo={
             "resultado": "encontrado", "total": len(encontrados),
-            "fragmentos": [{k: e.fragmento[k] for k in ("id", "titulo", "fuente", "texto")} for e in encontrados],
-            "indicacion": ("Responde con estos fragmentos, en lenguaje sencillo, y cita la fuente; si es de la guía de "
-                           "uso, nombra su sección (por ejemplo «Guía de uso, 12.7 Recomendaciones»). "
+            "fragmentos": [{**{k: e.fragmento[k] for k in ("id", "titulo", "fuente", "texto")}, **_cita(e.fragmento)}
+                           for e in encontrados],
+            "indicacion": ("Responde con estos fragmentos, en lenguaje sencillo, y cita la fuente. Si usas uno de la guía "
+                           "de uso, termina la respuesta con su línea «cita», tal cual. "
                            "Si das un ejemplo, usa el del fragmento."),
         })
 

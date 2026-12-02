@@ -206,6 +206,31 @@ Observaciones para el spike:
   - `abstencion-dev` 8/8.
 - **Aceptación de la guía.** Se midió una vez: 31/35 antes de la ronda declarada y 33/35 después. La confirmación limpia es el holdout del usuario.
 
+**La cita de la sección (INV-72, tarea 2; decisiones del usuario del 1-dic).** La respuesta de uso termina con la sección
+de la guía que trajo la búsqueda («Fuente: Guía de uso, sección 12.7 Recomendaciones»):
+- **La herramienta:** `buscar_en_glosario` devuelve, en cada fragmento de la guía, la sección (`seccion`) y la línea que
+  la cita (`cita`), lista para copiar.
+  - Busca con la consulta que escribe el modelo y también con la pregunta del usuario (`Contexto.pregunta`), hasta 5
+    fragmentos: el modelo suele acortarla a una o dos palabras («pronóstico») y así solo aparecía el glosario.
+- **El código** (`agente/fidelidad.py`, `con_cita`): si la respuesta no nombra ninguna de las secciones que trajo la
+  búsqueda, le agrega la línea de la primera. Si la respuesta dice que no tiene la información, no agrega nada.
+- **Las preguntas sobre Vera:** si la pregunta nombra a Vera o le pregunta si recuerda, y Vera responde de memoria, el
+  bucle consulta la guía antes de responder (`Resumen.guia_por_codigo`), como con una llamada escrita como texto.
+  «¿Puedes…?» queda fuera, porque también lo usan las preguntas de datos.
+- **El prompt v2** pone primero la regla de distinguir una pregunta de datos de una de uso y de consultar la guía en las
+  de uso.
+- **Medición** (Qwen3-32B en Bedrock, pila de pruebas al 31-dic-2025, 3 corridas):
+
+  | Conjunto | Antes (versión desplegada) | Después |
+  | --- | --- | --- |
+  | `guia` (aceptación), cita de la sección esperada | 15/35 (43 %, 1 corrida) | 94/105 (90 %) |
+  | `guia`, herramienta correcta | 23/35 (66 %) | 100/105 (95 %) |
+  | `guia-dev`, cita | — | 38/45 (84 %) |
+  | `abstencion` | — | 100 % |
+  | v1 (61 × 3) con equivalencias, frente a la base | acierto 88,5 % (ronda 5) | 89,1 % (+2,7 puntos \[−2,7; +8,7\]), cumple la regla |
+
+  La consulta por código actuó en 9 de las 150 respuestas de la guía (las preguntas sobre Vera) y en ninguna del v1.
+
 `buscar_en_glosario` responde qué significa un término o cómo funciona una regla, con su fuente, sin llamar al Core API.
 
 - **Fuente:** `docs/GLOSARIO.md`, en dos partes (Negocio, y Pronóstico y modelos, 68 términos), un término por sección `##` con su regla, un ejemplo de la foto, la fuente y «También se dice» (las palabras con que la gente pregunta).

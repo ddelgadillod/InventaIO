@@ -212,6 +212,7 @@ class Contexto:
         self._categorias: list[str] | None = None
         self._fecha_ventas = None
         self.correcciones: dict[str, str] = {}     # INV-72: búsqueda pedida → búsqueda que usó el Core API
+        self.pregunta: str | None = None           # INV-72: la del usuario, para buscar en la guía también con ella
 
     def activa(self, nombre: str) -> bool:
         """Si la corrección `nombre` (C1 a C9) está encendida."""

@@ -112,6 +112,35 @@ async def test_la_herramienta_trae_la_seccion_de_la_guia(ctx):
     h = POR_NOMBRE["buscar_en_glosario"]
     r = (await h.ejecutar(ctx, h.validar({"consulta": "cómo descargo las compras en CSV para Excel"}))).para_modelo
     guia = [f for f in r["fragmentos"] if f["id"].startswith("guia_")]
-    assert guia and "Guía de uso · Parte II · 12.7" in guia[0]["fuente"] and "sección" in r["indicacion"]
+    assert guia and "Guía de uso · Parte II · 12.7" in guia[0]["fuente"] and "«cita»" in r["indicacion"]
+    # INV-72 (tarea 2): la sección en un campo propio y la línea que la cita, lista para copiar
+    assert guia[0]["seccion"] == "12.7 Recomendaciones"
+    assert guia[0]["cita"] == "Fuente: Guía de uso, sección 12.7 Recomendaciones."
+    assert all("cita" not in f for f in r["fragmentos"] if not f["id"].startswith("guia_"))     # el glosario no
     nada = (await h.ejecutar(ctx, h.validar({"consulta": "precio del dólar hoy"}))).para_modelo
     assert nada["resultado"] == "sin_resultados"
+
+
+# --- INV-72: la línea de la fuente por código (decisión del usuario del 1-dic) ---
+
+FRAGMENTO = {"id": "guia_x", "titulo": "Exportar", "fuente": "Guía de uso · Parte II · 12.7 Recomendaciones (2026-10-08)",
+             "texto": "…", "seccion": "12.7 Recomendaciones", "cita": "Fuente: Guía de uso, sección 12.7 Recomendaciones."}
+OTRO = {**FRAGMENTO, "id": "guia_y", "seccion": "12.5 Reportes", "cita": "Fuente: Guía de uso, sección 12.5 Reportes."}
+GLOSARIO = {"id": "glosario_margen", "titulo": "Margen", "fuente": "Glosario · Margen", "texto": "…"}
+
+
+def test_con_cita_agrega_la_seccion_si_falta():
+    from agente.fidelidad import con_cita
+    encontrados = [{"resultado": "encontrado", "fragmentos": [GLOSARIO, FRAGMENTO, OTRO]}]
+    assert con_cita("Pulse «CSV».", encontrados) == "Pulse «CSV».\n\nFuente: Guía de uso, sección 12.7 Recomendaciones."
+    assert con_cita("Está en la sección 12.5 de la guía.", encontrados) == "Está en la sección 12.5 de la guía."
+    assert con_cita("Vea «Guía de uso, 12.7 Recomendaciones».", encontrados).count("12.7") == 1   # ya la nombra
+
+
+def test_con_cita_no_agrega_sin_guia_ni_cuando_no_sabe():
+    from agente.fidelidad import con_cita
+    assert con_cita("El margen es…", [{"resultado": "encontrado", "fragmentos": [GLOSARIO]}]) == "El margen es…"
+    assert con_cita("Hay 3 alertas.", [{"total": 3}, {"resultado": "sin_resultados"}]) == "Hay 3 alertas."
+    sabe = [{"resultado": "encontrado", "fragmentos": [FRAGMENTO]}]
+    assert con_cita("No tengo esa información en la guía.", sabe) == "No tengo esa información en la guía."
+    assert con_cita("Versión 4.0 lista.", sabe).endswith("12.7 Recomendaciones.")                # «4.0» no es la sección
