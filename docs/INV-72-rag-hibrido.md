@@ -1,6 +1,6 @@
 # INV-72: búsqueda híbrida de la guía y evaluación del RAG
 
-**Estado:** borrador del 1-dic-2026, para revisión. La regla de adopción (sección 7) y el conjunto de decisión (sección 5) se congelan en un commit antes de la primera medición. La huella SHA-256 de este archivo en ese commit va como parámetro `preregistro` en MLflow (sección 9).
+**Estado:** congelado el 1-dic-2026, antes de la primera medición, junto con el conjunto de decisión `guia-rag-dev`. La huella SHA-256 de este archivo va como parámetro `preregistro` en MLflow (sección 9). Una prueba del CI la fija: cambiar algo aquí exige declararlo como enmienda. Los resultados van en `docs/INV-72-rag-hibrido-resultados.md`.
 
 **Decisiones del usuario (formulario del 1-dic):**
 

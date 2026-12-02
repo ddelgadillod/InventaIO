@@ -31,3 +31,10 @@ def test_las_secciones_esperadas_existen_en_la_guia():
     from conocimiento.bm25 import Indice
     secciones = {m.group(1) for f in Indice.desde_archivo().fragmentos if (m := re.search(r"(\d+\.\d+)", f.get("seccion") or ""))}
     assert {s for p in cargar("local", "guia-rag-dev").preguntas for s in p.seccion_esperada} <= secciones
+
+
+def test_el_preregistro_esta_congelado():
+    """La regla de adopción no cambia después de medir sin declararlo (docs/INV-72-rag-hibrido.md): si se enmienda, se
+    actualiza esta huella en el mismo commit y la enmienda queda escrita en el documento."""
+    doc = Path(__file__).resolve().parents[2] / "docs" / "INV-72-rag-hibrido.md"
+    assert hashlib.sha256(doc.read_bytes()).hexdigest() == "6c0605dc29b2aef8900a17673d65f3fb1ed75b32fdb690312fa686fa28866f82"
