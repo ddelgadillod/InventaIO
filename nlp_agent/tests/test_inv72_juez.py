@@ -172,7 +172,7 @@ def test_calificar_de_punta_a_punta(tmp_path, monkeypatch):
     class Juez(JuezFalso):
         desde_cache = 0
 
-        def __init__(self, modelo, cache=None):
+        def __init__(self, modelo, cache=None, max_tokens=None):
             super().__init__()
 
         def digest(self):

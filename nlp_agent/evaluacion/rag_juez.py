@@ -124,8 +124,9 @@ def huella_prompts() -> str:
 class JuezOllama:
     """El juez local, con salida JSON por esquema, temperatura 0 y semilla fija. Guarda cada respuesta en la caché."""
 
-    def __init__(self, modelo: str = MODELO_JUEZ, url: str = OLLAMA, cache: Path | None = CACHE, num_ctx: int = 8192):
-        self.modelo, self.url, self.cache, self.num_ctx = modelo, url, cache, num_ctx
+    def __init__(self, modelo: str = MODELO_JUEZ, url: str = OLLAMA, cache: Path | None = CACHE, num_ctx: int = 8192,
+                 max_tokens: int = MAX_TOKENS_JUEZ):
+        self.modelo, self.url, self.cache, self.num_ctx, self.max_tokens = modelo, url, cache, num_ctx, max_tokens
         self._memoria: dict[str, dict] = {}
         self.llamadas = self.desde_cache = 0
         self.segundos = 0.0
@@ -154,7 +155,7 @@ class JuezOllama:
                 "model": self.modelo, "stream": False, "format": ESQUEMAS[tipo],
                 "messages": [{"role": "system", "content": "Eres un evaluador estricto y preciso. Respondes solo en JSON."},
                              {"role": "user", "content": prompt}],
-                "options": {"temperature": 0, "seed": 72, "num_ctx": self.num_ctx, "num_predict": MAX_TOKENS_JUEZ}})
+                "options": {"temperature": 0, "seed": 72, "num_ctx": self.num_ctx, "num_predict": self.max_tokens}})
             r.raise_for_status()
         respuesta = json.loads(r.json()["message"]["content"])
         self.segundos += time.perf_counter() - inicio
@@ -447,6 +448,8 @@ def main(argv: list[str] | None = None) -> int:
                         "kappa: la clave .json y la plantilla marcada .xlsx")
     a.add_argument("--juez", default=MODELO_JUEZ)
     a.add_argument("--cache", type=Path, default=CACHE, help="la caché de las respuestas del juez (para retomar)")
+    a.add_argument("--max-tokens", type=int, default=MAX_TOKENS_JUEZ,
+                   help="tope de tokens por respuesta del juez; 2048 para retomar las que quedaron truncadas")
     a.add_argument("--embeddings", choices=["titan", "simulado"], default="titan")
     a.add_argument("--region", default="us-east-2")
     a.add_argument("--mlflow", action="store_true")
@@ -471,7 +474,7 @@ def main(argv: list[str] | None = None) -> int:
     args.resultados = args.resultados[0]
     from conocimiento.embeddings import Simulado, Titan
     embeddings = Simulado() if args.embeddings == "simulado" else Titan(args.region, espera_s=10.0)
-    juez = JuezOllama(args.juez, cache=args.cache)
+    juez = JuezOllama(args.juez, cache=args.cache, max_tokens=args.max_tokens)
     meta, respuestas = leer(args.resultados)
     inicio = time.perf_counter()
     filas = asyncio.run(calificar(respuestas, juez, embeddings,
@@ -495,6 +498,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.mlflow:
         from evaluacion.registro_mlflow import ClienteMlflow
         params = {"juez_modelo": args.juez, "juez_digest": str(juez.digest()), "juez_prompts": huella_prompts(),
+                  "juez_max_tokens": str(args.max_tokens),
                   "embeddings_juez": embeddings.nombre}
         run = registrar(ClienteMlflow(args.tracking_uri), args.resultados, meta, r, params, [veredictos, resumen_json])
         print(f"MLflow: {'run ' + run if run else 'el archivo no está registrado: correr el arnés con --mlflow primero'}")
