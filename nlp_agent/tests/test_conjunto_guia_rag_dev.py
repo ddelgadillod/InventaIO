@@ -39,3 +39,18 @@ def test_el_preregistro_esta_congelado():
     ronda."""
     doc = Path(__file__).resolve().parents[2] / "docs" / "INV-72-rag-hibrido.md"
     assert hashlib.sha256(doc.read_bytes()).hexdigest() == "24515830e572a809776fcedeaf1436903da0aa5fadd4e20b2eec66cd918d3ead"
+
+
+def test_la_segunda_ronda_congelada_y_con_la_misma_mezcla():
+    """Enmienda 1: guia-rag-dev-2, congelado antes de medir, con la mezcla de la primera ronda y sin repetir preguntas."""
+    from herramientas.contexto import normal
+    carpeta = CARPETA.parent / "guia-rag-dev-2"
+    registrado = re.search(r"sha256 del archivo \| `([0-9a-f]{64})`", (carpeta / "LEEME.md").read_text(encoding="utf-8")).group(1)
+    assert hashlib.sha256((carpeta / "preguntas.json").read_bytes()).hexdigest() == registrado
+    preguntas = cargar("local", "guia-rag-dev-2").preguntas
+    con = [p for p in preguntas if not p.sin_respuesta]
+    assert len(con) == 30 and len(preguntas) == 40 and all(p.respuesta_referencia and p.seccion_esperada for p in con)
+    assert sum(p.estilo == "es_posible" for p in con) == 8 and sum(p.pide_datos for p in con) == 2
+    otras = {normal(p.pregunta) for v in ("guia", "guia-dev", "guia-holdout", "guia-rag-dev", "abstencion", "abstencion-dev")
+             for p in cargar("local", v).preguntas}
+    assert not {normal(p.pregunta) for p in preguntas} & otras

@@ -1,6 +1,14 @@
 # guia-rag-dev-2: el conjunto de decisión de la segunda ronda (INV-72, enmienda 1)
 
-**Estado:** borrador del 1-dic-2026. Lo revisa el usuario antes de congelarlo. Hasta entonces no se mide: ninguna búsqueda se corre sobre estas preguntas.
+**Estado:** congelado el 1-dic-2026, antes de la primera medición.
+
+| | |
+| --- | --- |
+| Preguntas | 40 (30 con respuesta, 10 sin respuesta) |
+| sha256 del archivo | `79cc8633ae117c3a111fd2eb64b1d2ca01e941e03f340f1b7e6bd45e4a70804f` |
+| Revisión del usuario | Aprobado sin cambios |
+
+Antes de congelarlo no se corrió ninguna búsqueda sobre estas preguntas.
 
 **Para qué sirve:** decide si la búsqueda híbrida de la segunda ronda entra en Vera. Es el criterio 5 de INV-72, con la regla de `docs/INV-72-rag-hibrido.md` (sección 7) y la enmienda 1. No se usa para calibrar. La primera ronda (`guia-rag-dev`) pasó a desarrollo.
 
