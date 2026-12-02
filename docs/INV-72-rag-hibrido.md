@@ -21,6 +21,9 @@
   - Con unas 1.140 llamadas habrían sido unas 17 horas. Llama 3.1 8B cabe en la GPU y tarda 3 segundos por llamada, unas 1,5 horas en total.
   - El usuario eligió Llama 3.1 8B en un tercer formulario, el mismo 1-dic.
 - **El respaldo:** si el juez no pasa la validación con personas (kappa de Cohen por debajo de 0,6 en 40 juicios), se repite con Amazon Nova Pro en Bedrock.
+- **La guarda de latencia (cuarto formulario del 1-dic):**
+  - Titan tarda unos 100 ms dentro de AWS, pero desde el equipo local tarda de 0,3 a 4 segundos por la red.
+  - Decide lo que la búsqueda tardaría dentro de AWS (sección 6.5). El p95 local de punta a punta se reporta, pero no decide.
 - **La regla principal:** la híbrida debe sumar al menos 3 preguntas al hit@3 (sección 7).
 - **El criterio 1:** si la híbrida entra, el usuario escribe 15 preguntas nuevas para confirmarlo (sección 8).
 
@@ -211,6 +214,8 @@ La abstención se mide en las 10 sin respuesta de `guia-rag-dev`, las 8 de `abst
 ### 6.5 Latencia y costo
 
 - **Latencia:** el p50 y el p95 de la respuesta completa y de la búsqueda sola. La de la búsqueda incluye la llamada a Titan y su caché.
+  - **Lo que tardaría dentro de AWS** (`ms_aws`): el cómputo local de la búsqueda (BM25, cosenos y fusión) más la latencia que reporta Bedrock del embedding (`x-amzn-bedrock-invocation-latency`). Si el vector salió de la caché, esa latencia es 0. No incluye la red dentro de AWS, de unas decenas de milisegundos.
+  - **Las corridas locales de Vera** usan `EMBEDDINGS_ESPERA_S=10`, para no caer en el respaldo por la red local. En staging el corte sigue en 2 segundos. Las veces que se usó el respaldo se cuentan.
 - **Costo por pregunta, en dólares:**
   - los tokens de Qwen;
   - los de Titan, en la búsqueda.
@@ -238,7 +243,7 @@ La híbrida entra solo si cumple todo lo siguiente.
    - la abstención en las 10 sin respuesta es al menos del 90 %;
    - la fidelidad del juez no baja más de 0,05. Solo cuenta si el juez pasó la validación (sección 6.3);
    - la cita de la sección esperada no baja más de 5 puntos;
-   - el p95 de la latencia no sube más de 1 segundo.
+   - el p95 de lo que la búsqueda híbrida tardaría dentro de AWS, en `guia-rag-dev`, no pasa de 1 segundo (sección 6.5; cuarto formulario del 1-dic). El p95 local de punta a punta se reporta y no decide.
 6. **Después de integrarla:** el conjunto de 61 preguntas × 3 no empeora en acierto ni en herramienta correcta, con la regla del agente (decisión 51), y el borrador respalda al menos el 95 % de sus cifras (criterio 4).
 
 **Si no cumple el punto 1,** no entra y queda documentado por qué. Es lo que pide el criterio 5 (S).

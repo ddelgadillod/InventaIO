@@ -104,6 +104,7 @@ async def buscar_hibrida(h: Hibrida, texto: str) -> dict:
     return {"ranking": [e.fragmento for e in b.encontrados], "pasa": bool(b.encontrados), "modo": b.modo,
             "puntaje": round(b.coseno_max, 4) if b.coseno_max is not None else None, "pasa_bm25": b.pasa_bm25,
             "pasa_coseno": b.pasa_coseno, "ms": round(b.ms, 1), "error": b.error,
+            "ms_aws": round(b.ms_aws, 1) if b.ms_aws is not None else None,
             "candidatos": [(i, round(p, 6)) for i, p in b.fusion[:K_MAX]],
             "cosenos": [(i, round(c, 4)) for i, c in b.cosenos[:K_MAX]]}
 
@@ -158,6 +159,10 @@ def resumen(filas: list[dict]) -> dict:
         if ms:
             salida["busqueda_ms_p50"] = ms[len(ms) // 2]
             salida["busqueda_ms_p95"] = ms[min(len(ms) - 1, int(math.ceil(0.95 * len(ms))) - 1)]
+        aws = sorted(f["ms_aws"] for f in filas if f.get("ms_aws") is not None)
+        if aws:                       # la guarda de latencia (formulario del 1-dic): lo que tardaría dentro de AWS
+            salida["busqueda_ms_aws_p50"] = aws[len(aws) // 2]
+            salida["busqueda_ms_aws_p95"] = aws[min(len(aws) - 1, int(math.ceil(0.95 * len(aws))) - 1)]
     return salida
 
 

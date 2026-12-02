@@ -35,6 +35,10 @@ class Busqueda:
     pasa_coseno: bool = False
     error: str | None = None
     ms: float = 0.0
+    # La guarda de latencia (formulario del 1-dic): lo que tardaría dentro de AWS = el cómputo local de la búsqueda
+    # más la latencia que reporta Bedrock del embedding (0 si salió de la caché); sin la red del equipo local
+    ms_embedding: float = 0.0
+    ms_aws: float | None = None
     # Para la evaluación: las dos listas y la fusión completas, en orden
     bm25: list[tuple[str, float]] = field(default_factory=list)
     cosenos: list[tuple[str, float]] = field(default_factory=list)
@@ -66,12 +70,23 @@ class Hibrida:
         q = await asyncio.wait_for(self.proveedor.vector(consulta), self.espera_s)
         return sorted(((i, coseno(q, v)) for i, v in self.vectores.items()), key=lambda x: (-x[1], x[0]))
 
+    async def _cosenos_medidos(self, consulta: str) -> tuple[list[tuple[str, float]], float, float]:
+        """Los cosenos, el tiempo del embedding visto desde aquí y el que reporta Bedrock (0 si vino de la caché)."""
+        antes = getattr(self.proveedor, "llamadas", 0)
+        inicio = time.perf_counter()
+        q = await asyncio.wait_for(self.proveedor.vector(consulta), self.espera_s)
+        ms_embedding = (time.perf_counter() - inicio) * 1000
+        nueva = getattr(self.proveedor, "llamadas", 0) > antes
+        ms_bedrock = getattr(self.proveedor, "ms_bedrock", {}).get(consulta.strip(), 0.0) if nueva else 0.0
+        cosenos = sorted(((i, coseno(q, v)) for i, v in self.vectores.items()), key=lambda x: (-x[1], x[0]))
+        return cosenos, ms_embedding, ms_bedrock
+
     async def buscar(self, consulta: str, k: int = 3) -> Busqueda:
         inicio = time.perf_counter()
         bm25 = [(e.fragmento["id"], e.puntaje) for e in self.indice.buscar(consulta, len(self.indice.fragmentos))]
         pasa_bm25 = bool(self.indice.responde(consulta))
         try:
-            cosenos = await self.cosenos(consulta)
+            cosenos, ms_embedding, ms_bedrock = await self._cosenos_medidos(consulta)
         except Exception as e:        # noqa: BLE001 — cualquier falla de Bedrock deja el BM25 solo (sección 3.5)
             return Busqueda(self.indice.responde(consulta, k), "bm25", pasa_bm25=pasa_bm25, error=type(e).__name__,
                             ms=(time.perf_counter() - inicio) * 1000, bm25=bm25)
@@ -81,8 +96,9 @@ class Hibrida:
         pasa_coseno = coseno_max is not None and coseno_max >= self.umbral
         fusion = fusionar([i for i, _ in bm25], [i for i, _ in cosenos], k=self.k_rrf)
         encontrados = [Encontrado(self._por_id[i], round(p, 6)) for i, p in fusion[:k]] if pasa_bm25 or pasa_coseno else []
-        return Busqueda(encontrados, "hibrida", coseno_max, pasa_bm25, pasa_coseno, None,
-                        (time.perf_counter() - inicio) * 1000, bm25, cosenos, fusion)
+        ms = (time.perf_counter() - inicio) * 1000
+        return Busqueda(encontrados, "hibrida", coseno_max, pasa_bm25, pasa_coseno, ms=ms, bm25=bm25, cosenos=cosenos,
+                        fusion=fusion, ms_embedding=ms_embedding, ms_aws=ms - ms_embedding + ms_bedrock)
 
     async def responde(self, consulta: str, k: int = 3) -> list[Encontrado]:
         return (await self.buscar(consulta, k)).encontrados

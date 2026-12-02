@@ -5,9 +5,10 @@ import pytest
 from evaluacion import rag_comparar as rc
 
 
-def _rec(hits_dev=20, hits_glosario=60, hits_guia=30, abstiene=(10, 8, 18)):
+def _rec(hits_dev=20, hits_glosario=60, hits_guia=30, abstiene=(10, 8, 18), ms_aws=150.0):
     def filas(n_con, hits, n_sin, abst):
-        return ([{"id": f"p{i}", "sin_respuesta": False, "pasa": True, "hit_3": int(i < hits)} for i in range(n_con)]
+        return ([{"id": f"p{i}", "sin_respuesta": False, "pasa": True, "hit_3": int(i < hits), "ms_aws": ms_aws}
+                 for i in range(n_con)]
                 + [{"id": f"s{i}", "sin_respuesta": True, "pasa": i >= abst, "hit_3": None} for i in range(n_sin)])
     return {"guia-rag-dev": filas(30, hits_dev, 10, abstiene[0]), "glosario": filas(60, hits_glosario, 0, 0),
             "guia": filas(35, hits_guia, 0, 0), "abstencion-dev": filas(0, 0, 8, abstiene[1]),
@@ -37,12 +38,18 @@ def test_no_adopta_con_dos_preguntas():
     (_rec(23, abstiene=(7, 8, 18)), _juez(), "3"),
     (_rec(23, hits_guia=28), _juez(), "4"),
     (_rec(23), _juez(cita=0.8), "5"),
-    (_rec(23), _juez(ms=4500.0), "5"),
+    (_rec(23, ms_aws=1500.0), _juez(), "5"),
     (_rec(23), _juez(abstencion=0.8), "5"),
 ])
 def test_una_guarda_que_falla_impide_adoptar(hibrida, juez_h, guarda):
     r = rc.decidir(_rec(20), hibrida, _juez(), juez_h, juez_valido=True)
     assert r["decision"] == "no_adopta" and guarda in r["motivo"]
+
+
+def test_la_latencia_local_no_decide():
+    """Formulario del 1-dic: decide lo que tardaría la búsqueda dentro de AWS; el p95 local se reporta."""
+    r = rc.decidir(_rec(20), _rec(23), _juez(), _juez(ms=4500.0), juez_valido=True)
+    assert r["decision"] == "adopta" and r["d_p95_ms_local"] == 1500.0 and r["busqueda_ms_aws_p95"] == 150.0
 
 
 def test_la_fidelidad_solo_decide_con_un_juez_valido():

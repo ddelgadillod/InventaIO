@@ -34,6 +34,8 @@ ABSTENCION_MINIMA = 0.9
 TOLERANCIA_PREGUNTAS = 1
 TOLERANCIA_FIDELIDAD = 0.05
 TOLERANCIA_CITA = 0.05
+# Formulario del 1-dic: decide el p95 de lo que la búsqueda híbrida tardaría dentro de AWS (la latencia de Bedrock del
+# embedding más el cómputo); el p95 local de punta a punta se reporta y no decide (la red local suma de 0,3 a 4 s)
 TOLERANCIA_P95_MS = 1000.0
 
 
@@ -45,6 +47,7 @@ def leer_recuperacion(raiz: Path, fecha: str, sistema: str, conjunto: str) -> li
         f["sin_respuesta"] = f["sin_respuesta"] == "True"
         f["pasa"] = f["pasa"] == "True"
         f["hit_3"] = int(f["hit_3"]) if f.get("hit_3") not in (None, "") else None
+        f["ms_aws"] = float(f["ms_aws"]) if f.get("ms_aws") not in (None, "") else None
     return filas
 
 
@@ -115,9 +118,12 @@ def decidir(rec_b: dict[str, list[dict]], rec_h: dict[str, list[dict]], juez_b: 
             continue                      # sección 6.3: sin juez válido, la fidelidad no decide
         partes[nombre] = dif is not None and dif[0] >= -tolerancia
     pb, ph = _p95(juez_b), _p95(juez_h)
-    if pb is not None and ph is not None:
-        r.update({"p95_ms_bm25": pb, "p95_ms_hibrida": ph, "d_p95_ms": ph - pb})
-        partes["latencia"] = ph - pb <= TOLERANCIA_P95_MS
+    if pb is not None and ph is not None:            # informativo: la red local lo infla
+        r.update({"p95_ms_local_bm25": pb, "p95_ms_local_hibrida": ph, "d_p95_ms_local": ph - pb})
+    aws = sorted(f["ms_aws"] for f in rec_h["guia-rag-dev"] if f.get("ms_aws") is not None)
+    if aws:
+        r["busqueda_ms_aws_p95"] = aws[min(len(aws) - 1, int(math.ceil(0.95 * len(aws))) - 1)]
+        partes["latencia"] = r["busqueda_ms_aws_p95"] <= TOLERANCIA_P95_MS
     r["regla_5"] = int(all(partes.values()) and {"abstencion", "cita_esperada", "latencia"} <= set(partes))
     r["regla_5_partes"] = {k: int(v) for k, v in partes.items()}
     r["juez_valido"] = juez_valido

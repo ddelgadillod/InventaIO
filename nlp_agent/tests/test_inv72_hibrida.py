@@ -1,5 +1,6 @@
 """INV-72, búsqueda híbrida y evaluación del RAG (docs/INV-72-rag-hibrido.md). Sin red: los embeddings son los
 simulados, que el CI puede calcular sin credenciales de AWS."""
+import asyncio
 import math
 
 import pytest
@@ -133,6 +134,24 @@ async def test_si_bedrock_falla_queda_el_bm25():
     b = await h.buscar(consulta)
     assert b.modo == "bm25" and b.error == "TimeoutError"
     assert [e.fragmento["id"] for e in b.encontrados] == [e.fragmento["id"] for e in INDICE.responde(consulta)]
+
+
+async def test_el_tiempo_estimado_dentro_de_aws():
+    """La guarda de latencia: el cómputo local más la latencia que reporta Bedrock, sin la red; de la caché, 0."""
+    class ConLatencia(Simulado):
+        def __init__(self):
+            super().__init__()
+            self.ms_bedrock = {}
+
+        async def _calcular(self, texto):
+            await asyncio.sleep(0.05)                 # la red local
+            self.ms_bedrock[texto] = 100.0
+            return self.vector_sincrono(texto)
+    h = Hibrida(INDICE, VECTORES, ConLatencia(), umbral=0.5)
+    b = await h.buscar("¿Qué significa el semáforo de inventario?")
+    assert b.ms_embedding >= 50 and b.ms_aws == pytest.approx(b.ms - b.ms_embedding + 100.0)
+    otra = await h.buscar("¿Qué significa el semáforo de inventario?")       # de la caché
+    assert otra.ms_aws == pytest.approx(otra.ms - otra.ms_embedding)
 
 
 async def test_sin_umbral_calibrado_no_corre():
