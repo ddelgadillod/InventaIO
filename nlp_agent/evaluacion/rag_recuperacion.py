@@ -410,8 +410,9 @@ def main(argv: list[str] | None = None) -> int:
         texto = ", ".join(f"{k} {r[k]:.3f}" for k in ("hit_3", "mrr", "ndcg_3", "abstencion", "auc") if k in r)
         print(f"{args.sistema} · {conjunto}: {texto}")
         if cliente:
-            run = registrar(cliente, f"{args.sistema} · {conjunto}", parametros(args.sistema, conjunto, proveedor.nombre, umbral),
-                            r, archivos, conjunto)
+            params = {**parametros(args.sistema, conjunto, proveedor.nombre, umbral), "ronda": str(args.ronda)}
+            nombre_run = f"{args.sistema} · {conjunto}" + (f" · ronda {args.ronda}" if args.ronda > 1 else "")
+            run = registrar(cliente, nombre_run, params, r, archivos, conjunto)
             print(f"  MLflow: run {run}")
     return 0
 
