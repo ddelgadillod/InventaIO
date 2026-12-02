@@ -186,3 +186,15 @@ def test_calificar_de_punta_a_punta(tmp_path, monkeypatch):
     assert [f["id"] for f in filas] == ["rd-21", "rd-34"] and filas[1]["abstencion"] == 1
     r = json.loads((carpeta / "resumen_juez.json").read_text(encoding="utf-8"))
     assert r["rag_cita_esperada"] == 1.0 and r["rag_juez_llamadas"] > 0
+
+
+async def test_una_respuesta_que_falla_no_detiene_la_corrida():
+    class Roto(JuezFalso):
+        async def json(self, tipo, prompt):
+            if tipo == "relevancia":
+                raise TimeoutError("el juez no terminó")
+            return await super().json(tipo, prompt)
+    buena = _respuesta("Sí. Use el botón.\nFuente: Guía de uso, sección 12.7 X.")
+    filas = await rj.calificar([buena, _respuesta("Sí.", corrida=2)], Roto(), Simulado())
+    assert [f.get("error_juez") for f in filas] == ["TimeoutError", "TimeoutError"]
+    assert rj.resumen(filas) == {} or "rag_fidelidad" not in rj.resumen(filas)

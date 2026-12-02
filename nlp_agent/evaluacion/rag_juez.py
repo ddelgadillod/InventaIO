@@ -46,6 +46,10 @@ MODELO_JUEZ = "llama3.1:8b"
 OLLAMA = "http://127.0.0.1:11434"
 CITA = re.compile(r"\n?Fuente: Guía de uso, sección (\d+\.\d+)[^\n]*")
 MAX_CONTEXTO_DATOS = 3000          # caracteres de un resultado de datos en el contexto del juez (num_ctx 8192)
+# La primera corrida del 1-dic se cortó: con salida JSON, Llama 3.1 8B a veces genera una lista sin fin. Tope de tokens
+# por respuesta y de tiempo por llamada; si una respuesta falla, se anota y se sigue
+MAX_TOKENS_JUEZ = 1024
+ESPERA_JUEZ_S = 180
 
 # --- Los prompts del juez (en español; su huella va a MLflow) ---
 
@@ -145,12 +149,12 @@ class JuezOllama:
             return self._memoria[clave]
         import httpx
         inicio = time.perf_counter()
-        async with httpx.AsyncClient(timeout=600) as c:
+        async with httpx.AsyncClient(timeout=ESPERA_JUEZ_S) as c:
             r = await c.post(f"{self.url}/api/chat", json={
                 "model": self.modelo, "stream": False, "format": ESQUEMAS[tipo],
                 "messages": [{"role": "system", "content": "Eres un evaluador estricto y preciso. Respondes solo en JSON."},
                              {"role": "user", "content": prompt}],
-                "options": {"temperature": 0, "seed": 72, "num_ctx": self.num_ctx}})
+                "options": {"temperature": 0, "seed": 72, "num_ctx": self.num_ctx, "num_predict": MAX_TOKENS_JUEZ}})
             r.raise_for_status()
         respuesta = json.loads(r.json()["message"]["content"])
         self.segundos += time.perf_counter() - inicio
@@ -336,7 +340,10 @@ def por_pregunta(filas: list[dict], nombre: str) -> dict[str, float]:
 async def calificar(respuestas: list[Respuesta], juez, embeddings, progreso=None) -> list[dict]:
     filas = []
     for n, r in enumerate(respuestas, 1):
-        filas.append(await calificar_respuesta(r, juez, embeddings))
+        try:
+            filas.append(await calificar_respuesta(r, juez, embeddings))
+        except Exception as e:  # noqa: BLE001 — una respuesta del juez cortada o inválida no detiene la corrida
+            filas.append({"id": r.id, "corrida": r.corrida, "sin_respuesta": r.sin_respuesta, "error_juez": type(e).__name__})
         if progreso:
             progreso(n, len(respuestas))
     return filas
@@ -470,7 +477,8 @@ def main(argv: list[str] | None = None) -> int:
                                   lambda n, t: print(f"\r{n}/{t} respuestas", end="", flush=True)))
     print()
     r = resumen(filas)
-    r.update({"rag_juez_llamadas": juez.llamadas, "rag_juez_desde_cache": juez.desde_cache,
+    r.update({"rag_juez_errores": sum(1 for f in filas if f.get("error_juez")),
+              "rag_juez_llamadas": juez.llamadas, "rag_juez_desde_cache": juez.desde_cache,
               "rag_juez_minutos": round((time.perf_counter() - inicio) / 60, 2), "rag_juez_costo_usd": 0.0})
     entorno = meta.get("entorno", args.resultados.parent.name)
     carpeta = args.salida / f"{dt.date.today().isoformat()}_juez_{entorno}"
