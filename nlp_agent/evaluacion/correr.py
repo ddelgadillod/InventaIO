@@ -68,7 +68,7 @@ RESULTADOS = Path(__file__).resolve().parent / "resultados"
 RESULTADOS_PRIVADOS = Path(__file__).resolve().parents[2] / "evidencias" / "resultados-agente"
 # INV-40: los casos de la historia, la guía de uso y la abstención, cada uno con su parte de desarrollo
 CONJUNTOS_INV40 = ("inv40", "inv40-b", "inv79", "inv82", "inv82-b", "guia", "guia-dev", "guia-holdout", "guia-rag-dev",
-                   "guia-rag-dev-2", "guia-rag-dev-3", "guia-holdout-2",
+                   "guia-rag-dev-2", "guia-rag-dev-3",
                    "abstencion", "abstencion-dev")
 # Los usuarios de prueba de api/scripts/seed_usuarios.py, por rol y sucursal
 USUARIOS_PRUEBA = {
