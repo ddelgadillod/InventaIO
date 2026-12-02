@@ -1,0 +1,84 @@
+"""
+Búsqueda híbrida de la guía y el glosario (INV-72, docs/INV-72-rag-hibrido.md, secciones 3.3 a 3.5).
+
+- **Fusión por rango recíproco** (Cormack, Clarke y Büttcher, 2009): cada fragmento suma 1 / (60 + su posición)
+  en la lista del BM25 (los de puntaje mayor que cero) y en la del coseno (todos). Sin pesos ni nada que ajustar;
+  a igual puntaje gana el id menor, para que sea determinista.
+- **Abstención:** responde si el BM25 pasa su umbral doble o si el mejor coseno llega a `UMBRAL_COSENO`. Los
+  embeddings siempre tienen un vecino más cercano, por eso el umbral. Se calibra solo con conjuntos de desarrollo
+  (`evaluacion.rag_calibrar`), nunca con el de decisión.
+- **Respaldo:** si los embeddings fallan o tardan más de 2 s, se usa el BM25 solo, y el resultado lo dice.
+"""
+import asyncio
+import time
+from dataclasses import dataclass, field
+
+from conocimiento.bm25 import Encontrado, Indice
+from conocimiento.embeddings import Titan, coseno
+
+K_RRF = 60
+# Sin calibrar todavía: lo fija evaluacion.rag_calibrar con el glosario, guia-dev y abstencion-dev (sección 3.4)
+UMBRAL_COSENO: float | None = None
+ESPERA_S = 2.0
+
+
+@dataclass
+class Busqueda:
+    encontrados: list[Encontrado]
+    modo: str                                   # «hibrida» o «bm25» (el respaldo)
+    coseno_max: float | None = None
+    pasa_bm25: bool = False
+    pasa_coseno: bool = False
+    error: str | None = None
+    ms: float = 0.0
+    # Para la evaluación: las dos listas y la fusión completas, en orden
+    bm25: list[tuple[str, float]] = field(default_factory=list)
+    cosenos: list[tuple[str, float]] = field(default_factory=list)
+    fusion: list[tuple[str, float]] = field(default_factory=list)
+
+
+def fusionar(*listas: list[str], k: int = K_RRF) -> list[tuple[str, float]]:
+    puntaje: dict[str, float] = {}
+    for lista in listas:
+        for posicion, i in enumerate(lista, 1):
+            puntaje[i] = puntaje.get(i, 0.0) + 1.0 / (k + posicion)
+    return sorted(puntaje.items(), key=lambda x: (-x[1], x[0]))
+
+
+class Hibrida:
+    def __init__(self, indice: Indice, vectores: dict[str, list[float]], proveedor, umbral: float | None = UMBRAL_COSENO,
+                 k_rrf: int = K_RRF, espera_s: float = ESPERA_S):
+        self.indice, self.vectores, self.proveedor = indice, vectores, proveedor
+        self.umbral, self.k_rrf, self.espera_s = umbral, k_rrf, espera_s
+        self._por_id = {f["id"]: f for f in indice.fragmentos}
+
+    @classmethod
+    def desde_archivos(cls, region: str = "us-east-2") -> "Hibrida":
+        from conocimiento.vectores import cargar
+        _, vectores = cargar()
+        return cls(Indice.desde_archivo(), vectores, Titan(region))
+
+    async def cosenos(self, consulta: str) -> list[tuple[str, float]]:
+        q = await asyncio.wait_for(self.proveedor.vector(consulta), self.espera_s)
+        return sorted(((i, coseno(q, v)) for i, v in self.vectores.items()), key=lambda x: (-x[1], x[0]))
+
+    async def buscar(self, consulta: str, k: int = 3) -> Busqueda:
+        inicio = time.perf_counter()
+        bm25 = [(e.fragmento["id"], e.puntaje) for e in self.indice.buscar(consulta, len(self.indice.fragmentos))]
+        pasa_bm25 = bool(self.indice.responde(consulta))
+        try:
+            cosenos = await self.cosenos(consulta)
+        except Exception as e:        # noqa: BLE001 — cualquier falla de Bedrock deja el BM25 solo (sección 3.5)
+            return Busqueda(self.indice.responde(consulta, k), "bm25", pasa_bm25=pasa_bm25, error=type(e).__name__,
+                            ms=(time.perf_counter() - inicio) * 1000, bm25=bm25)
+        if self.umbral is None:
+            raise RuntimeError("UMBRAL_COSENO sin calibrar: correr evaluacion.rag_calibrar")
+        coseno_max = cosenos[0][1] if cosenos else None
+        pasa_coseno = coseno_max is not None and coseno_max >= self.umbral
+        fusion = fusionar([i for i, _ in bm25], [i for i, _ in cosenos], k=self.k_rrf)
+        encontrados = [Encontrado(self._por_id[i], round(p, 6)) for i, p in fusion[:k]] if pasa_bm25 or pasa_coseno else []
+        return Busqueda(encontrados, "hibrida", coseno_max, pasa_bm25, pasa_coseno, None,
+                        (time.perf_counter() - inicio) * 1000, bm25, cosenos, fusion)
+
+    async def responde(self, consulta: str, k: int = 3) -> list[Encontrado]:
+        return (await self.buscar(consulta, k)).encontrados

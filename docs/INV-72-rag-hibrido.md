@@ -14,6 +14,13 @@
 - las métricas se calculan para BM25 y para la híbrida, con intervalos de confianza, y se registran en MLflow;
 - a «¿es posible ver…?» Vera responde las dos cosas: que sí se puede, cómo se hace en la aplicación con la sección de la guía y, si cabe, muestra los datos.
 
+**Decisiones del segundo formulario (1-dic, noche):**
+
+- **El juez:** Gemma 3 12B, local en Ollama.
+- **El respaldo:** si el juez no pasa la validación con personas (kappa de Cohen por debajo de 0,6 en 40 juicios), se repite con Amazon Nova Pro en Bedrock.
+- **La regla principal:** la híbrida debe sumar al menos 3 preguntas al hit@3 (sección 7).
+- **El criterio 1:** si la híbrida entra, el usuario escribe 15 preguntas nuevas para confirmarlo (sección 8).
+
 ## 1. Por qué
 
 La confirmación con las 15 preguntas que escribió el usuario dio un hit@3 de 0,20 (3 de 15), lejos del 0,8 del criterio 1, y Vera citó la sección esperada en 12 de 45 respuestas. La búsqueda BM25 se calibró con preguntas escritas mirando la guía. Las del usuario están en lenguaje natural:
@@ -66,8 +73,13 @@ Los embeddings siempre tienen un vecino más cercano, aunque la pregunta no teng
 - **Regla:** la búsqueda responde si el BM25 pasa su umbral doble actual, o si el mejor coseno llega a un umbral τ. Si no se cumple ninguna de las dos, devuelve `sin_resultados` y Vera dice que no tiene esa información.
 - **Cómo se calibra τ:** solo con conjuntos de desarrollo que ya existen, nunca con el conjunto de decisión ni con los de aceptación.
   - **Positivos:** las 60 consultas del glosario (`conocimiento/consultas_hit3.json`) y las 15 de `guia-dev`.
-  - **Negativos:** las 8 de `abstencion-dev`.
-  - **Valor:** el que maximiza el índice de Youden (sensibilidad + especificidad − 1), con la condición de no responder ninguna de las 8 sin respuesta. Si hay empate, gana el τ más alto.
+  - **Negativos:** las 8 de `abstencion-dev` y 7 de las 8 consultas «fuera» del glosario. La octava («a qué hora abre la sucursal los domingos») repite una del conjunto de aceptación de la abstención y no se usa. El código descarta cualquier pregunta que repita una de los conjuntos de aceptación o de decisión.
+  - **Se calibra la puerta del coseno sola** («coseno ≥ τ»), no la regla completa:
+    - los positivos de desarrollo ya los responde el BM25, porque se calibró con ellos;
+    - con la regla completa, cualquier τ alto daría el mismo índice, y el empate elegiría un τ que apaga el coseno, así que la híbrida nunca rescataría una pregunta que el BM25 rechaza;
+    - se vio en la prueba con embeddings simulados del 1-dic.
+  - **Valor:** el que maximiza el índice de Youden (sensibilidad + especificidad − 1) de la puerta del coseno, con la condición de que ningún negativo llegue a τ. Si hay empate, gana el τ más alto.
+  - **Lo que se reporta además:** cómo queda la regla completa con ese τ, cuántos positivos rescata el coseno y el margen entre τ y el negativo más alto.
 - **Lo que se publica de la calibración:** el valor de τ y su curva, que quedan en MLflow antes de la medición de decisión (sección 9).
 
 ### 3.5 Si Bedrock falla
@@ -78,8 +90,9 @@ Los embeddings siempre tienen un vecino más cercano, aunque la pregunta no teng
 
 ### 3.6 La configuración y la identidad del agente
 
-- **Interruptor:** `BUSQUEDA_GUIA = "bm25" | "hibrida"`, con `bm25` por defecto hasta que la regla de adopción diga otra cosa.
-- **Identidad en MLflow:** el valor del interruptor entra en la identidad de la versión del agente. Además, `huella_conocimiento` pasa a incluir `vectores.json`: si cambian los vectores, es otra versión.
+- **Interruptor:** la mejora `hibrida` de `MEJORAS`, como las demás del agente (`agente/mejoras.py`). Va apagada hasta que la regla de adopción diga otra cosa. En staging sería `MEJORAS=agrupacion,hibrida`.
+- **Identidad en MLflow:** las mejoras ya entran en la identidad de la versión del agente. Además, `huella_conocimiento` pasa a incluir `vectores.json`: si cambian los vectores, es otra versión.
+- **La traza:** con la mejora encendida, el resultado de la herramienta lleva `busqueda`, con el valor `hibrida`, o `bm25` si Bedrock falló. Sin la mejora, el resultado es idéntico al de hoy.
 
 ### 3.7 El permiso en staging
 
@@ -156,7 +169,9 @@ La abstención se mide en las 10 sin respuesta de `guia-rag-dev`, las 8 de `abst
 ### 6.3 Generación, al estilo de RAGAS (Vera de punta a punta, 3 corridas)
 
 - **Respuestas:** las de Vera con Qwen3-32B en Bedrock, contra la pila de pruebas, en las 40 preguntas de `guia-rag-dev`.
-- **Calificación:** un juez de Bedrock distinto de Qwen. El modelo exacto se elige en el formulario, con temperatura 0.
+- **Calificación:** un juez de otra familia que Qwen, para que no califique sus propias respuestas.
+  - **Juez:** Gemma 3 12B (`gemma3:12b`), local en Ollama, sin costo por llamada.
+  - **Configuración:** temperatura 0, salida en JSON con su esquema y contexto de 8192 tokens.
 - **Prompts del juez:** en español y versionados, con su huella.
 
 | Métrica | Definición | Referencia |
@@ -173,7 +188,13 @@ La abstención se mide en las 10 sin respuesta de `guia-rag-dev`, las 8 de `abst
 - Sus prompts están en inglés.
 - Su versión cambia las fórmulas entre versiones.
 
-**El juez se valida contra personas** (Zheng et al., 2023). La auditoría humana del criterio 6 incluye una muestra de 40 juicios de fidelidad del juez. Se reportan la concordancia y la kappa de Cohen con su intervalo. Si la kappa queda por debajo de 0,6, las métricas del juez se reportan como orientativas y no deciden.
+**El juez se valida contra personas** (Zheng et al., 2023):
+
+- **La muestra:** la auditoría humana del criterio 6 incluye 40 juicios de fidelidad del juez, al azar con semilla 72 y repartidos entre los dos sistemas. El usuario los marca sin ver qué dijo el juez.
+- **Lo que se reporta:** la concordancia y la kappa de Cohen, con su intervalo.
+- **Si la kappa de Gemma queda por debajo de 0,6:**
+  - se repite toda la calificación con Amazon Nova Pro en Bedrock y se valida con los mismos 40 juicios;
+  - si Nova Pro tampoco llega a 0,6, las métricas del juez quedan como orientativas y la fidelidad sale de la regla de adopción.
 
 ### 6.4 La cita
 
@@ -190,7 +211,7 @@ La abstención se mide en las 10 sin respuesta de `guia-rag-dev`, las 8 de `abst
 - **Costo por pregunta, en dólares:**
   - los tokens de Qwen;
   - los de Titan, en la búsqueda.
-- **El costo del juez** se reporta aparte, porque es de la evaluación y no del producto.
+- **El juez** no suma al costo del producto, porque es de la evaluación. Gemma no cuesta por llamada, y se reporta el tiempo que tomó. Si hace falta Nova Pro, su costo se reporta aparte.
 - **Precios:** los configurados en el agente. El de Titan se confirma en la página de precios de Bedrock antes de medir.
 
 ### 6.6 Los intervalos
@@ -206,13 +227,13 @@ La abstención se mide en las 10 sin respuesta de `guia-rag-dev`, las 8 de `abst
 
 La híbrida entra solo si cumple todo lo siguiente.
 
-1. **Principal:** en las 30 preguntas con respuesta de `guia-rag-dev`, su hit@3 supera al del BM25 en al menos 3 preguntas, es decir, 0,10 o más.
+1. **Principal:** en las 30 preguntas con respuesta de `guia-rag-dev`, su hit@3 supera al del BM25 en al menos 3 preguntas, es decir, 0,10 o más (formulario del 1-dic).
 2. **Glosario:** el hit@3 de las 60 consultas sigue en 60 de 60 (criterio 3).
 3. **Abstención, en la búsqueda:** en las 36 sin respuesta (sección 6.2), la búsqueda no devuelve nada en al menos el 90 %. Además, no empeora frente al BM25 en más de 1 pregunta.
 4. **Aceptación de la guía:** el hit@3 de `guia` (35) no baja frente al BM25 en más de 1 pregunta.
 5. **Con Vera (3 corridas, `guia-rag-dev`):**
    - la abstención en las 10 sin respuesta es al menos del 90 %;
-   - la fidelidad del juez no baja más de 0,05;
+   - la fidelidad del juez no baja más de 0,05. Solo cuenta si el juez pasó la validación (sección 6.3);
    - la cita de la sección esperada no baja más de 5 puntos;
    - el p95 de la latencia no sube más de 1 segundo.
 6. **Después de integrarla:** el conjunto de 61 preguntas × 3 no empeora en acierto ni en herramienta correcta, con la regla del agente (decisión 51), y el borrador respalda al menos el 95 % de sus cifras (criterio 4).
@@ -227,11 +248,10 @@ La híbrida entra solo si cumple todo lo siguiente.
 
 - **Lo que pasó:** el criterio 1 (hit@3 ≥ 0,8 en el holdout del usuario, medido una vez) se midió el 1-dic y dio 0,20, así que no se cumple.
 - **Lo que no se hace:** volver a medirlo con la híbrida no sería limpio, porque esas preguntas ya se miraron para diagnosticar la falla.
-- **Opciones:**
-  - dejarlo sin cumplir y documentado;
-  - si la híbrida entra, que el usuario escriba 15 preguntas nuevas después de congelarla, para una confirmación limpia.
-
-La elección va en el formulario.
+- **Decisión del usuario (1-dic):** si la híbrida entra, el usuario escribe 15 preguntas nuevas después de congelarla, sin mirar la guía ni las anteriores.
+  - Se congelan con su huella y se miden una sola vez.
+  - Ese resultado es el del criterio 1, con la misma meta de hit@3 ≥ 0,8.
+- **Si la híbrida no entra,** el criterio 1 queda sin cumplir y documentado.
 
 ## 9. El registro en MLflow
 
@@ -265,9 +285,10 @@ Todo queda en el servidor local (`http://127.0.0.1:5000`), con la etiqueta `hist
   - la versión del agente.
 - **Lo que se suma al mismo run** (`evaluacion.rag_juez --mlflow`):
   - **métricas:** las de las secciones 6.3 y 6.4, con el prefijo `rag_` y sus intervalos;
-  - **parámetros:** el modelo del juez y la huella de sus prompts, que también van al registro de prompts de MLflow;
+  - **parámetros:** el modelo del juez (`gemma3:12b` y su digest de Ollama, o Nova Pro si se usó el respaldo) y la huella de sus prompts, que también van al registro de prompts de MLflow;
+  - **la validación del juez:** la concordancia, la kappa y su intervalo;
   - **artefactos:** el veredicto por afirmación y por pregunta;
-  - **costo del juez:** una métrica aparte.
+  - **costo y tiempo del juez:** métricas aparte.
 
 ### 9.3 La decisión: experimento `rag-comparacion`
 
@@ -281,18 +302,18 @@ Todo queda en el servidor local (`http://127.0.0.1:5000`), con la etiqueta `hist
 
 ## 10. Lo que hace el usuario
 
-1. **Permisos del usuario de IAM local** (el que usa el perfil `inventaio-spike`):
-   - `bedrock:InvokeModel` sobre `amazon.titan-embed-text-v2:0` y sobre el modelo del juez, en us-east-2;
-   - si el juez es de Anthropic, además hay que habilitar el acceso a esos modelos en la consola de Bedrock (un formulario de caso de uso, una sola vez).
+1. **Permiso del usuario de IAM local** (el que usa el perfil `inventaio-spike`): `bedrock:InvokeModel` sobre `amazon.titan-embed-text-v2:0`, en us-east-2. El juez es local y no necesita permiso. Nova Pro solo se habilita si hace falta el respaldo.
 2. **Revisar** el conjunto `guia-rag-dev` en Excel y devolverlo.
-3. **Aplicar** el PR de OpenTofu del permiso de Titan para el rol de staging, en CloudShell, cuando la híbrida gane. Si no gana, el PR se cierra sin aplicar.
+3. **Marcar los 40 juicios** de la validación del juez, en una plantilla que se entrega con la medición.
+4. **Aplicar** el PR de OpenTofu del permiso de Titan para el rol de staging, en CloudShell, si la híbrida gana. Si no gana, el PR se cierra sin aplicar.
+5. **Escribir 15 preguntas nuevas** para el criterio 1, si la híbrida gana.
 
 ## 11. Orden
 
 | Día | Qué |
 | --- | --- |
 | 2-dic | Permisos, conjunto revisado y congelado, vectores del corpus, calibración de τ en desarrollo, regla de «¿es posible…?» |
-| 3-dic | Medición de la recuperación (sin modelo), Vera en los dos sistemas (3 corridas), el juez, la decisión en MLflow |
+| 3-dic | Medición de la recuperación (sin modelo), Vera en los dos sistemas (3 corridas), el juez local (de noche), la validación del juez y la decisión en MLflow |
 | 4-dic | Si entra: integración, el PR de OpenTofu y la regresión de 61 × 3. Después, la ruta contra la alucinación (criterio 6), con la auditoría humana que también valida al juez |
 | 5-dic | Decisiones en Confluence, Jira y docs; cierre de INV-72 |
 
