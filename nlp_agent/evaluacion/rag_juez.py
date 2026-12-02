@@ -446,6 +446,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="calificar: el .jsonl del arnés; muestra: los veredictos.jsonl de los dos sistemas; "
                         "kappa: la clave .json y la plantilla marcada .xlsx")
     a.add_argument("--juez", default=MODELO_JUEZ)
+    a.add_argument("--cache", type=Path, default=CACHE, help="la caché de las respuestas del juez (para retomar)")
     a.add_argument("--embeddings", choices=["titan", "simulado"], default="titan")
     a.add_argument("--region", default="us-east-2")
     a.add_argument("--mlflow", action="store_true")
@@ -470,7 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     args.resultados = args.resultados[0]
     from conocimiento.embeddings import Simulado, Titan
     embeddings = Simulado() if args.embeddings == "simulado" else Titan(args.region, espera_s=10.0)
-    juez = JuezOllama(args.juez)
+    juez = JuezOllama(args.juez, cache=args.cache)
     meta, respuestas = leer(args.resultados)
     inicio = time.perf_counter()
     filas = asyncio.run(calificar(respuestas, juez, embeddings,
