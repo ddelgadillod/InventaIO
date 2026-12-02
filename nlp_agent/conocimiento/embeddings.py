@@ -85,6 +85,8 @@ class Titan(_ConCache):
         super().__init__()
         self.region, self.espera_s = region, espera_s
         self._cliente = None
+        # La latencia que reporta Bedrock de cada consulta (sin la red): la estimación de lo que tarda dentro de AWS
+        self.ms_bedrock: dict[str, float] = {}
 
     def _crear(self):
         from botocore.config import Config
@@ -98,6 +100,9 @@ class Titan(_ConCache):
         r = self._cliente.invoke_model(modelId=MODELO_TITAN, contentType="application/json", accept="application/json",
                                        body=json.dumps({"inputText": texto, "dimensions": DIMENSIONES, "normalize": True}))
         cuerpo = json.loads(r["body"].read())
+        latencia = (r.get("ResponseMetadata") or {}).get("HTTPHeaders", {}).get("x-amzn-bedrock-invocation-latency")
+        if latencia is not None:
+            self.ms_bedrock[texto] = float(latencia)
         return cuerpo["embedding"], int(cuerpo.get("inputTextTokenCount", 0))
 
     async def _calcular(self, texto: str) -> list[float]:

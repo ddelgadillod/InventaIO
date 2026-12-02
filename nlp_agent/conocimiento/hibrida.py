@@ -57,10 +57,10 @@ class Hibrida:
         self._por_id = {f["id"]: f for f in indice.fragmentos}
 
     @classmethod
-    def desde_archivos(cls, region: str = "us-east-2") -> "Hibrida":
+    def desde_archivos(cls, region: str = "us-east-2", espera_s: float = ESPERA_S) -> "Hibrida":
         from conocimiento.vectores import cargar
         _, vectores = cargar()
-        return cls(Indice.desde_archivo(), vectores, Titan(region))
+        return cls(Indice.desde_archivo(), vectores, Titan(region, espera_s), espera_s=espera_s)
 
     async def cosenos(self, consulta: str) -> list[tuple[str, float]]:
         q = await asyncio.wait_for(self.proveedor.vector(consulta), self.espera_s)

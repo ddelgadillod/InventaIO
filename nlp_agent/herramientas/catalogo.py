@@ -9,6 +9,7 @@ la fecha del dato (criterio 4), con las cantidades por `texto_cantidad`. Las
 descripciones son las del catálogo v0 que midió el spike, con los ajustes que
 pidieron los datos reales (docs/INV-32-requerimientos.md, sección 4).
 """
+import asyncio
 import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
@@ -73,6 +74,11 @@ ORDEN_URGENCIA_COMPRA = {"urgente": 0, "alta": 1, "normal": 2}
 ORDEN_URGENCIA_TRASLADO = {"urgente": 0, "alta": 1, "normal": 2, "vigilancia": 3}
 ESTADOS = ("ok", "bajo", "critico", "inconsistencia")
 HORIZONTE = "15 días hábiles"
+
+
+async def _nada():
+    """La segunda búsqueda del glosario cuando la pregunta es la misma consulta."""
+    return [], None
 
 
 def _etiqueta(base: str, *partes: str | None) -> str:
@@ -1667,7 +1673,8 @@ class BuscarEnGlosario(Herramienta):
         if cls._hibrida is None:
             from conocimiento.hibrida import Hibrida
             from core.config import get_settings
-            cls._hibrida = Hibrida.desde_archivos(get_settings().BEDROCK_REGION)
+            s = get_settings()
+            cls._hibrida = Hibrida.desde_archivos(s.BEDROCK_REGION, s.EMBEDDINGS_ESPERA_S)
         return cls._hibrida
 
     def etiqueta(self, p):
@@ -1683,13 +1690,15 @@ class BuscarEnGlosario(Herramienta):
         return self.indice().responde(texto), None
 
     async def ejecutar(self, ctx, p):
-        encontrados, modo = await self._buscar(ctx, p.consulta)
         pregunta = (getattr(ctx, "pregunta", None) or "").strip()
-        if pregunta and pregunta.lower() != p.consulta.strip().lower():
+        otra = bool(pregunta) and pregunta.lower() != p.consulta.strip().lower()
+        # Las dos búsquedas a la vez: con la híbrida, cada una espera a Titan
+        (encontrados, modo), (otros, modo_pregunta) = await asyncio.gather(
+            self._buscar(ctx, p.consulta), self._buscar(ctx, pregunta) if otra else _nada())
+        if otra:
             # INV-72 (decisión del usuario del 1-dic): el modelo suele acortar la pregunta a una o dos palabras
             # («pronóstico») y así solo aparece el glosario; con la pregunta del usuario aparece también la guía
             vistos = {e.fragmento["id"] for e in encontrados}
-            otros, modo_pregunta = await self._buscar(ctx, pregunta)
             encontrados += [e for e in otros if e.fragmento["id"] not in vistos]
             encontrados = encontrados[:MAX_FRAGMENTOS_GLOSARIO]
             modo = "bm25" if "bm25" in (modo, modo_pregunta) else modo
