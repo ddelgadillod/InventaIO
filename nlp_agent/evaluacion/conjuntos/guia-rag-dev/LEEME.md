@@ -1,6 +1,15 @@
 # guia-rag-dev: el conjunto de decisión de la búsqueda híbrida (INV-72)
 
-**Estado:** borrador del 1-dic-2026. Lo revisa el usuario antes de congelarlo. Hasta entonces no se mide: ninguna búsqueda se corre sobre estas preguntas.
+**Estado:** congelado el 1-dic-2026, antes de la primera medición.
+
+| | |
+| --- | --- |
+| Preguntas | 40 (30 con respuesta, 10 sin respuesta) |
+| sha256 del archivo | `ba4a884e785f0f02f090316cec6f3a53d88ae1f85a1449407b943b0b9fb58c0d` |
+| Revisión del usuario | Reescribió rd-01, rd-05, rd-09 y rd-11; las demás quedaron como estaban |
+| Cambio del agente después de la revisión | La respuesta de referencia de rd-11 se amplió a lo que ahora pregunta («y cómo se interpretan»), con el texto de la guía |
+
+Antes de congelarlo no se corrió ninguna búsqueda sobre estas preguntas.
 
 **Para qué sirve:** decide si la búsqueda híbrida (BM25 más Titan Text Embeddings V2) entra en Vera. Es el criterio 5 de INV-72, con la regla de adopción preregistrada en `docs/INV-72-rag-hibrido.md`, sección 7. No se usa para calibrar nada: el umbral del coseno se calibra con el glosario, `guia-dev` y `abstencion-dev`.
 

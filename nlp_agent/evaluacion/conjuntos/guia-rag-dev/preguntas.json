@@ -1,7 +1,7 @@
 {
  "version": "guia-rag-dev",
  "fecha_datos": "2025-12-31",
- "estado": "borrador del 1-dic-2026: lo revisa el usuario antes de congelar; no se mide hasta congelarlo (docs/INV-72-rag-hibrido.md, sección 5)",
+ "estado": "congelado el 1-dic-2026, antes de medir: revisado por el usuario, que reescribió rd-01, rd-05, rd-09 y rd-11; la respuesta de referencia de rd-11 se amplió a lo que ahora pregunta (cómo se interpretan)",
  "descripcion": "Conjunto de decisión de la búsqueda híbrida (INV-72, criterio 5): 30 preguntas de uso en lenguaje natural, con su sección y una respuesta de referencia sacada de la guía, y 10 sin respuesta cercanas al tema. Escritas por el agente con la guía a la vista y revisadas por el usuario. No se usa para calibrar.",
  "preguntas": [
   {
@@ -9,7 +9,7 @@
    "rol": "admin_sucursal",
    "sucursal_usuario": "PRINCIPAL",
    "tipo": "herramienta",
-   "pregunta": "me sale que hay demasiados intentos fallidos y no me deja entrar aunque ya puse bien la clave, que hago?",
+   "pregunta": "en algunos momentos me sale que hay demasiados intentos fallidos y no me deja entrar aunque ya puse bien la clave, que hago?",
    "esperado": [
     {
      "herramienta": "buscar_en_glosario",
@@ -100,7 +100,7 @@
    "rol": "gerente",
    "sucursal_usuario": null,
    "tipo": "herramienta",
-   "pregunta": "que es la rama del modelo que sale junto al pronostico?",
+   "pregunta": "que significa la rama del modelo que sale junto al pronostico de un producto?",
    "esperado": [
     {
      "herramienta": "buscar_en_glosario",
@@ -191,7 +191,7 @@
    "rol": "admin_sucursal",
    "sucursal_usuario": "PRINCIPAL",
    "tipo": "herramienta",
-   "pregunta": "cuanto se demora en llegar un traslado de la bodega a mi tienda",
+   "pregunta": "cuanto se demora en llegar un traslado de la bodega a mi sucursal",
    "esperado": [
     {
      "herramienta": "buscar_en_glosario",
@@ -235,7 +235,7 @@
    "rol": "gerente",
    "sucursal_usuario": null,
    "tipo": "herramienta",
-   "pregunta": "que tipos de alertas maneja el sistema",
+   "pregunta": "que tipos de alertas maneja el sistema y como se interpretan",
    "esperado": [
     {
      "herramienta": "buscar_en_glosario",
@@ -252,7 +252,7 @@
    ],
    "estilo": "uso",
    "pide_datos": false,
-   "respuesta_referencia": "Por reglas hay cinco tipos: inconsistencia de inventario, stock crítico, stock bajo, sin movimiento y rotación baja, cada una con urgencia crítica, alta o media. Con IA hay dos: riesgo de desabastecimiento y sobrestock previsto."
+   "respuesta_referencia": "Las alertas ordenan qué mirar primero. Por reglas hay cinco tipos: inconsistencia de inventario, stock crítico, stock bajo, sin movimiento y rotación baja; cada una tiene urgencia crítica, alta o media, y las críticas van arriba. Con IA hay dos, que miran hacia adelante con el pronóstico: riesgo de desabastecimiento y sobrestock previsto, y cada una dice qué hacer (comprar, trasladar o las dos cosas)."
   },
   {
    "id": "rd-12",

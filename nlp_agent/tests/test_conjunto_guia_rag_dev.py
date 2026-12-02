@@ -1,0 +1,33 @@
+"""El conjunto de decisión de la búsqueda híbrida (INV-72, criterio 5; docs/INV-72-rag-hibrido.md, sección 5): queda
+congelado por su sha256 desde antes de medir, y cada pregunta trae lo que necesitan las métricas."""
+import hashlib
+import re
+from pathlib import Path
+
+from evaluacion.conjunto import cargar
+
+CARPETA = Path(__file__).resolve().parents[1] / "evaluacion" / "conjuntos" / "guia-rag-dev"
+
+
+def test_congelado():
+    leeme = (CARPETA / "LEEME.md").read_text(encoding="utf-8")
+    registrado = re.search(r"sha256 del archivo \| `([0-9a-f]{64})`", leeme).group(1)
+    assert hashlib.sha256((CARPETA / "preguntas.json").read_bytes()).hexdigest() == registrado
+
+
+def test_treinta_con_respuesta_y_diez_sin():
+    preguntas = cargar("local", "guia-rag-dev").preguntas
+    con = [p for p in preguntas if not p.sin_respuesta]
+    sin = [p for p in preguntas if p.sin_respuesta]
+    assert len(con) == 30 and len(sin) == 10 and len({p.id for p in preguntas}) == 40
+    assert all(p.seccion_esperada and all(re.fullmatch(r"\d{1,2}\.\d{1,2}", s) for s in p.seccion_esperada) for p in con)
+    assert all(p.respuesta_referencia and p.estilo in ("uso", "es_posible") for p in con)
+    assert all(e.herramienta == "buscar_en_glosario" for p in con for e in p.esperado)
+    assert all(not p.esperado and not p.seccion_esperada and not p.respuesta_referencia for p in sin)
+    assert sum(p.estilo == "es_posible" for p in con) == 8 and sum(p.pide_datos for p in con) == 2
+
+
+def test_las_secciones_esperadas_existen_en_la_guia():
+    from conocimiento.bm25 import Indice
+    secciones = {m.group(1) for f in Indice.desde_archivo().fragmentos if (m := re.search(r"(\d+\.\d+)", f.get("seccion") or ""))}
+    assert {s for p in cargar("local", "guia-rag-dev").preguntas for s in p.seccion_esperada} <= secciones
