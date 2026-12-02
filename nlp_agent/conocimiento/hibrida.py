@@ -17,8 +17,12 @@ from conocimiento.bm25 import Encontrado, Indice
 from conocimiento.embeddings import Titan, coseno
 
 K_RRF = 60
-# Sin calibrar todavía: lo fija evaluacion.rag_calibrar con el glosario, guia-dev y abstencion-dev (sección 3.4)
-UMBRAL_COSENO: float | None = None
+# Calibrado el 1-dic con `evaluacion.rag_recuperacion calibrar` (sección 3.4), solo con desarrollo: 75 positivos (el
+# glosario y guia-dev) y 15 negativos (abstencion-dev y las consultas «fuera» del glosario). AUC del coseno 0,978; la
+# puerta del coseno sola responde el 85 % de los positivos sin falsos positivos. Es el menor coseno de un positivo por
+# encima del negativo más alto (0,424682, «discriminar entre productos surtidos en el lineal…»). MLflow:
+# experimento rag-recuperacion, run «calibración del umbral del coseno»
+UMBRAL_COSENO: float | None = 0.424856
 ESPERA_S = 2.0
 
 
