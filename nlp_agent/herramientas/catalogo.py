@@ -1661,6 +1661,7 @@ class BuscarEnGlosario(Herramienta):
         consulta: str = Field(min_length=2, description="El término o la pregunta, con las palabras del usuario.")
 
     _hibrida = None
+    _reordenador = None
 
     @classmethod
     def indice(cls) -> Indice:
@@ -1677,6 +1678,20 @@ class BuscarEnGlosario(Herramienta):
             cls._hibrida = Hibrida.desde_archivos(s.BEDROCK_REGION, s.EMBEDDINGS_ESPERA_S)
         return cls._hibrida
 
+    @classmethod
+    def reordenador(cls):
+        """INV-72, tercera ronda: el mismo modelo de Vera en Bedrock (Ohio), con el modelo fijo para que una variable
+        de entorno de Ollama no lo cambie."""
+        if cls._reordenador is None:
+            from conocimiento.reordenar import Reordenador
+            from core.config import MODELOS_BEDROCK, Settings, get_settings
+            from llm.bedrock import ClienteBedrock
+            s = get_settings()
+            llm = ClienteBedrock(Settings(LLM_PROVEEDOR="bedrock", LLM_MODELO=MODELOS_BEDROCK[s.BEDROCK_ENDPOINT],
+                                          BEDROCK_REGION=s.BEDROCK_REGION, BEDROCK_ENDPOINT=s.BEDROCK_ENDPOINT))
+            cls._reordenador = Reordenador(cls.hibrida(), llm)
+        return cls._reordenador
+
     def etiqueta(self, p):
         return _etiqueta(self.titulo_base, p.consulta)
 
@@ -1692,9 +1707,15 @@ class BuscarEnGlosario(Herramienta):
     async def ejecutar(self, ctx, p):
         pregunta = (getattr(ctx, "pregunta", None) or "").strip()
         otra = bool(pregunta) and pregunta.lower() != p.consulta.strip().lower()
-        # Las dos búsquedas a la vez: con la híbrida, cada una espera a Titan
-        (encontrados, modo), (otros, modo_pregunta) = await asyncio.gather(
-            self._buscar(ctx, p.consulta), self._buscar(ctx, pregunta) if otra else _nada())
+        activa = getattr(ctx, "activa", None)
+        if activa and activa("reordenar"):
+            # Una sola llamada al modelo, con la pregunta del usuario y los candidatos de los dos textos
+            r = await self.reordenador().buscar(pregunta or p.consulta, *([p.consulta] if otra else []))
+            encontrados, modo, otra = r.encontrados, r.modo, False
+        else:
+            # Las dos búsquedas a la vez: con la híbrida, cada una espera a Titan
+            (encontrados, modo), (otros, modo_pregunta) = await asyncio.gather(
+                self._buscar(ctx, p.consulta), self._buscar(ctx, pregunta) if otra else _nada())
         if otra:
             # INV-72 (decisión del usuario del 1-dic): el modelo suele acortar la pregunta a una o dos palabras
             # («pronóstico») y así solo aparece el glosario; con la pregunta del usuario aparece también la guía

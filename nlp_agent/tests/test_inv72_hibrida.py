@@ -272,3 +272,58 @@ async def test_la_calibracion_de_la_segunda_ronda_con_simulados():
     r = await rec.calibrar_ronda2(h)
     assert len(r["rejilla"]) == len(rec.PESOS_BM25) * len(rec.COBERTURAS) and r["n_negativos"] == 25
     assert all(x["hit3_glosario"] <= 60 for x in r["rejilla"])
+
+
+# --- Tercera ronda (enmienda 2): el reordenamiento con Qwen ---
+
+from conocimiento import reordenar as ro  # noqa: E402
+from llm.cliente import RespuestaLLM  # noqa: E402
+
+
+class _LLM:
+    def __init__(self, texto=None, error=None):
+        self.texto, self.error, self.prompts = texto, error, []
+
+    async def chat(self, mensajes, herramientas=None, opciones=None):
+        self.prompts.append(mensajes[-1]["content"])
+        if self.error:
+            raise self.error
+        return RespuestaLLM(self.texto)
+
+
+def test_leer_la_eleccion_del_modelo():
+    assert ro.leer_eleccion('<think>x</think>```json\n{"fragmentos": [3, 1, 3, 9, 2]}\n```', 5) == [3, 1, 2]
+    assert ro.leer_eleccion('{"fragmentos": []}', 5) == []
+    with pytest.raises(ValueError):
+        ro.leer_eleccion("no sé", 5)
+
+
+async def test_el_reordenador_elige_completa_y_se_abstiene():
+    h = Hibrida(INDICE, VECTORES, Simulado(), umbral=0.5)
+    llm = _LLM('{"fragmentos": [2]}')
+    r = await ro.Reordenador(h, llm).buscar("¿Cómo descargo las compras en Excel?", "exportar compras")
+    assert r.modo == "reordenada" and len(r.encontrados) == 3 and r.encontrados[0].fragmento["id"] == r.candidatos[1]
+    assert len(r.candidatos) <= ro.MAX_CANDIDATOS and "[1] (" in llm.prompts[0]
+    vacio = await ro.Reordenador(h, _LLM('{"fragmentos": []}')).buscar("¿Va a llover mañana?")
+    assert vacio.encontrados == [] and vacio.modo == "reordenada"
+
+
+async def test_si_el_modelo_falla_queda_la_hibrida():
+    h = Hibrida(INDICE, VECTORES, Simulado(), umbral=0.5)
+    r = await ro.Reordenador(h, _LLM(error=TimeoutError())).buscar("¿Qué significa el semáforo de inventario?")
+    assert r.modo == "hibrida" and r.error == "TimeoutError" and r.encontrados == (await h.buscar(
+        "¿Qué significa el semáforo de inventario?")).encontrados
+
+
+async def test_la_herramienta_con_la_mejora_reordenar(monkeypatch):
+    glosario = POR_NOMBRE["buscar_en_glosario"]
+    h = Hibrida(INDICE, VECTORES, Simulado(), umbral=0.5)
+    monkeypatch.setattr(type(glosario), "_reordenador", ro.Reordenador(h, _LLM('{"fragmentos": [1]}')))
+
+    class Ctx:
+        pregunta = "¿Qué significa el semáforo de inventario?"
+
+        def activa(self, nombre):
+            return nombre == "reordenar"
+    r = (await glosario.ejecutar(Ctx(), glosario.validar({"consulta": "semáforo"}))).para_modelo
+    assert r["busqueda"] == "reordenada" and r["resultado"] == "encontrado" and r["total"] == 3
