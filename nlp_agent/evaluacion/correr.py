@@ -67,8 +67,8 @@ RESULTADOS = Path(__file__).resolve().parent / "resultados"
 # INV-72: el modo real trae respuestas con datos del negocio; por defecto va a la carpeta privada, fuera del repositorio
 RESULTADOS_PRIVADOS = Path(__file__).resolve().parents[2] / "evidencias" / "resultados-agente"
 # INV-40: los casos de la historia, la guía de uso y la abstención, cada uno con su parte de desarrollo
-CONJUNTOS_INV40 = ("inv40", "inv40-b", "inv79", "inv82", "inv82-b", "guia", "guia-dev", "guia-holdout", "abstencion",
-                   "abstencion-dev")
+CONJUNTOS_INV40 = ("inv40", "inv40-b", "inv79", "inv82", "inv82-b", "guia", "guia-dev", "guia-holdout", "guia-rag-dev",
+                   "abstencion", "abstencion-dev")
 # Los usuarios de prueba de api/scripts/seed_usuarios.py, por rol y sucursal
 USUARIOS_PRUEBA = {
     ("gerente", None): "gerente@inventaio.co",
