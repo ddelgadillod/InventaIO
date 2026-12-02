@@ -1,6 +1,6 @@
 # INV-72: búsqueda híbrida de la guía y evaluación del RAG
 
-**Estado:** congelado el 1-dic-2026, antes de la primera medición, junto con el conjunto de decisión `guia-rag-dev`. La huella SHA-256 de este archivo va como parámetro `preregistro` en MLflow (sección 9). Una prueba del CI la fija: cambiar algo aquí exige declararlo como enmienda. Los resultados van en `docs/INV-72-rag-hibrido-resultados.md`.
+**Estado:** congelado el 1-dic-2026, antes de la primera medición, junto con el conjunto de decisión `guia-rag-dev`. La huella SHA-256 de este archivo va como parámetro `preregistro` en MLflow (sección 9). Una prueba del CI la fija: cambiar algo aquí exige declararlo como enmienda. Los resultados van en `docs/INV-72-rag-hibrido-resultados.md`. **Enmienda 1 (1-dic):** segunda ronda, al final del documento.
 
 **Decisiones del usuario (formulario del 1-dic):**
 
@@ -324,6 +324,60 @@ Todo queda en el servidor local (`http://127.0.0.1:5000`), con la etiqueta `hist
 | 3-dic | Medición de la recuperación (sin modelo), Vera en los dos sistemas (3 corridas), el juez local (de noche), la validación del juez y la decisión en MLflow |
 | 4-dic | Si entra: integración, el PR de OpenTofu y la regresión de 61 × 3. Después, la ruta contra la alucinación (criterio 6), con la auditoría humana que también valida al juez |
 | 5-dic | Decisiones en Confluence, Jira y docs; cierre de INV-72 |
+
+## Enmienda 1: la segunda ronda (1-dic-2026)
+
+Se declara antes de medir la segunda ronda, como prevé la sección 7.
+
+### El resultado de la primera ronda
+
+Recuperación sin modelo, con `guia-rag-dev` congelado:
+
+| Punto de la regla | BM25 | Híbrida | ¿Cumple? |
+| --- | --- | --- | --- |
+| 1. hit@3 en las 30 con respuesta (+3 preguntas) | 17 | 22 (+5; rescata 8 y pierde 3; McNemar p = 0,23) | Sí |
+| 2. Glosario en 60 de 60 | 60 | 59 | No |
+| 3. Abstención de la búsqueda en las 36 sin respuesta (≥ 90 %) | 32 (88,9 %) | 32 (88,9 %) | No |
+| 4. hit@3 en `guia` (35) no baja | 33 | 34 | Sí |
+| Latencia dentro de AWS, p95 | — | 118 ms | Sí |
+
+**Decisión: no adopta**, porque fallan las guardas 2 y 3.
+
+- **El glosario:** con la fusión, «qué modelo usa el pronóstico» perdió el fragmento de LightGBM del top 3 (pasó del puesto 2 al 4).
+- **La abstención:** las tres preguntas sin respuesta del conjunto que pasan (subir una foto a un producto, la factura electrónica y la copia de seguridad) las deja pasar el BM25, con un coseno bajo el umbral. El BM25 de hoy falla en las mismas.
+- **Vera y el juez:** sobre la primera ronda se corren igual, para completar la evaluación (decisión del usuario).
+
+**Decisión del usuario (quinto formulario del 1-dic):** segunda ronda. Las preguntas nuevas las escribe el agente y las revisa el usuario.
+
+### Qué cambia
+
+Todo se calibra solo con desarrollo: el glosario, `guia-dev`, `abstencion-dev` y `guia-rag-dev`, que pasa a desarrollo. La calibración es reproducible con `python -m evaluacion.rag_recuperacion calibrar --ronda 2` y queda en MLflow.
+
+| Parámetro | Rejilla | Valor | Para qué |
+| --- | --- | --- | --- |
+| Peso de la lista del BM25 en la fusión | 1; 1,25; 1,5; 2; 3 | 2 | Que el glosario no pierda su fragmento |
+| Cobertura que necesita el BM25 si el coseno no llega a τ | 0,5 a 0,8, de 0,05 en 0,05 | 0,65 | Callar preguntas cercanas al tema que comparten palabras con la guía (la de siempre es 0,5) |
+
+- **Criterio de elección:** la combinación con más aciertos de hit@3 más abstenciones en desarrollo, con el glosario en 60 de 60 y `guia-dev` en 15 de 15. A igual suma, gana la mayor cobertura y después el menor peso.
+- **Resultado en desarrollo:** glosario 60 de 60, `guia-dev` 15 de 15, `guia-rag-dev` 22 de 30 y abstención 25 de 25. Con cobertura 0,5 la suma empata (25 de 30 y 22 de 25), y el desempate elige 0,65.
+- **El umbral del coseno no cambia** (0,424856).
+- **Se descartó un piso del coseno** para lo que deja pasar el BM25, porque callaba consultas cortas del glosario: «qué significa rotación baja» tiene coseno 0,24, por debajo de las preguntas sin respuesta.
+
+### Qué no cambia
+
+- **La regla** de la sección 7, con sus umbrales.
+- **La línea base:** el BM25 de hoy.
+- **El resto de la evaluación:** las métricas, el juez (Llama 3.1 8B con el respaldo de Nova Pro), la validación con 40 juicios, la latencia dentro de AWS y el registro en MLflow.
+- **El criterio 1:** si la híbrida entra, el usuario escribe 15 preguntas nuevas.
+
+### El conjunto de decisión de la segunda ronda: `guia-rag-dev-2`
+
+- **Composición:** 30 preguntas con respuesta y 10 sin respuesta, con la misma mezcla que la primera ronda:
+  - 8 de estilo «¿es posible…?»;
+  - 2 que además piden datos;
+  - preguntas sin respuesta cercanas al tema, la mitad con palabras de la guía a propósito.
+- **Cómo se escriben:** las escribe el agente sin correr ninguna búsqueda sobre ellas. El usuario las revisa, y se congelan con su huella antes de medir.
+- **La abstención (punto 3):** se mide en las 10 nuevas, las 8 de `abstencion-dev` y las 18 de `abstencion`.
 
 ## Referencias
 

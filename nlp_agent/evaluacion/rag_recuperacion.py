@@ -49,6 +49,12 @@ NEGATIVOS_CALIBRACION = ("abstencion-dev", "glosario")
 # Lo que repite una pregunta de estos conjuntos no se usa para calibrar («a qué hora abre la sucursal los domingos»,
 # del glosario, es una de las de aceptación de la abstención)
 NO_CALIBRAR_CON = ("abstencion", "guia", "guia-holdout", "guia-rag-dev")
+# Enmienda 1 (segunda ronda): guia-rag-dev pasa a desarrollo; la decisión es con guia-rag-dev-2
+POSITIVOS_RONDA2 = ("glosario", "guia-dev", "guia-rag-dev")
+NEGATIVOS_RONDA2 = ("abstencion-dev", "glosario", "guia-rag-dev")
+NO_CALIBRAR_RONDA2 = ("abstencion", "guia", "guia-holdout", "guia-rag-dev-2")
+PESOS_BM25 = (1.0, 1.25, 1.5, 2.0, 3.0)
+COBERTURAS = (0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8)
 
 
 @dataclass(frozen=True)
@@ -213,6 +219,52 @@ async def calibrar(h: Hibrida) -> dict:
     return {"umbral": elegido, "auc_coseno": est.auc(pos, neg), "roc": est.roc(pos, neg), "items": datos}
 
 
+async def calibrar_ronda2(h: Hibrida) -> dict:
+    """Enmienda 1: el peso del BM25 en la fusión y la cobertura que necesita el BM25 cuando el coseno no llega al
+    umbral, con desarrollo (el glosario, guia-dev, abstencion-dev y guia-rag-dev de la ronda 1). Gana la combinación
+    con más aciertos de hit@3 más abstenciones, con el glosario en 60 de 60 y guia-dev en 15 de 15; a igual suma, la
+    mayor cobertura y después el menor peso."""
+    from conocimiento.hibrida import fusionar
+    from herramientas.contexto import normal
+    prohibidas = {normal(it.texto) for c in NO_CALIBRAR_RONDA2 if (RAIZ / "nlp_agent/evaluacion/conjuntos" / c).exists()
+                  for it in items(c)}
+    por_id = {f["id"]: f for f in h.indice.fragmentos}
+    datos = []
+    for conjunto in sorted(set(POSITIVOS_RONDA2) | set(NEGATIVOS_RONDA2)):
+        for it in items(conjunto):
+            if normal(it.texto) in prohibidas:
+                continue
+            if not ((it.sin_respuesta and conjunto in NEGATIVOS_RONDA2) or (not it.sin_respuesta and conjunto in POSITIVOS_RONDA2)):
+                continue
+            cosenos = await h.cosenos(it.texto)
+            bm25 = [e.fragmento["id"] for e in h.indice.buscar(it.texto, len(h.indice.fragmentos))]
+            datos.append({"conjunto": conjunto, "item": it, "cosenos": [i for i, _ in cosenos], "coseno": cosenos[0][1],
+                          "bm25": bm25, "pasa_bm25": bool(h.indice.responde(it.texto)),
+                          "cobertura": h.indice.cobertura(it.texto, bm25[0]) if bm25 else 0.0})
+    rejilla = []
+    for peso in PESOS_BM25:
+        for cobertura in COBERTURAS:
+            aciertos = {"glosario": 0, "guia-dev": 0, "guia-rag-dev": 0}
+            abstenciones = negativos = 0
+            for d in datos:
+                responde = d["coseno"] >= h.umbral or (d["pasa_bm25"] and d["cobertura"] >= cobertura)
+                if d["item"].sin_respuesta:
+                    negativos += 1
+                    abstenciones += not responde
+                elif responde:
+                    top = [i for i, _ in fusionar(d["bm25"], d["cosenos"], k=h.k_rrf, pesos=(peso, 1.0))[:3]]
+                    aciertos[d["conjunto"]] += any(d["item"].relevante(por_id[i]) for i in top)
+            rejilla.append({"peso_bm25": peso, "cobertura": cobertura, **{f"hit3_{k}": v for k, v in aciertos.items()},
+                            "abstenciones": abstenciones, "negativos": negativos,
+                            "suma": sum(aciertos.values()) + abstenciones})
+    n_glosario = sum(1 for d in datos if d["conjunto"] == "glosario" and not d["item"].sin_respuesta)
+    n_guia_dev = sum(1 for d in datos if d["conjunto"] == "guia-dev")
+    validas = [r for r in rejilla if r["hit3_glosario"] == n_glosario and r["hit3_guia-dev"] == n_guia_dev]
+    elegida = max(validas, key=lambda r: (r["suma"], r["cobertura"], -r["peso_bm25"])) if validas else None
+    return {"elegida": elegida, "rejilla": rejilla, "n_positivos": len(datos) - sum(d["item"].sin_respuesta for d in datos),
+            "n_negativos": sum(d["item"].sin_respuesta for d in datos)}
+
+
 # --- Salida y MLflow ---
 
 def _git_commit() -> str | None:
@@ -234,8 +286,10 @@ def parametros(sistema: str, conjunto: str | None, proveedor_nombre: str, umbral
         p.update({"conjunto": conjunto, "huella_conjunto": huella_conjunto(conjunto)})
     if sistema != "bm25":
         datos = json.loads(VECTORES.read_text(encoding="utf-8")) if VECTORES.exists() else {}
+        from conocimiento.hibrida import COBERTURA_SIN_COSENO, PESO_BM25
         p.update({"embeddings": proveedor_nombre, "dimensiones": str(datos.get("dimensiones")), "region": str(datos.get("region")),
-                  "k_rrf": str(K_RRF), "umbral_coseno": str(umbral)})
+                  "k_rrf": str(K_RRF), "umbral_coseno": str(umbral), "peso_bm25": str(PESO_BM25),
+                  "cobertura_sin_coseno": str(COBERTURA_SIN_COSENO)})
     return p
 
 
@@ -289,6 +343,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--proveedor", choices=["titan", "simulado"], default="titan")
     a.add_argument("--region", default="us-east-2")
     a.add_argument("--umbral", type=float, help="el umbral del coseno; por defecto, el calibrado en conocimiento/hibrida.py")
+    a.add_argument("--ronda", type=int, choices=[1, 2], default=1,
+                   help="calibrar: 1, el umbral del coseno; 2, el peso del BM25 y la cobertura sin coseno (enmienda 1)")
     a.add_argument("--mlflow", action="store_true")
     a.add_argument("--tracking-uri", default=os.environ.get("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000"))
     a.add_argument("--salida", type=Path, default=SALIDA)
@@ -301,6 +357,25 @@ def main(argv: list[str] | None = None) -> int:
             sys.exit("El registro es local: usa el servidor de scripts/mlflow_wsl.sh")
         from evaluacion.registro_mlflow import ClienteMlflow
         cliente = ClienteMlflow(args.tracking_uri)
+
+    if args.accion == "calibrar" and args.ronda == 2:
+        h = _hibrida(proveedor, args.umbral if args.umbral is not None else modulo_hibrida.UMBRAL_COSENO)
+        r = asyncio.run(calibrar_ronda2(h))
+        e = r["elegida"]
+        print(f"Peso del BM25 {e['peso_bm25']}, cobertura sin coseno {e['cobertura']}: glosario {e['hit3_glosario']}, "
+              f"guia-dev {e['hit3_guia-dev']}, guia-rag-dev {e['hit3_guia-rag-dev']}, abstención "
+              f"{e['abstenciones']}/{e['negativos']} (suma {e['suma']})")
+        archivos = escribir(args.salida / f"{hoy}_calibracion_ronda2", "calibracion_ronda2", r["rejilla"], r)
+        if cliente:
+            params = parametros("hibrida", None, proveedor.nombre, h.umbral)
+            params.update({"ronda": "2", "calibracion_positivos": ",".join(POSITIVOS_RONDA2),
+                           "calibracion_negativos": ",".join(NEGATIVOS_RONDA2)})
+            run = registrar(cliente, "calibración de la segunda ronda (peso del BM25 y cobertura)", params,
+                            {"peso_bm25": e["peso_bm25"], "cobertura_sin_coseno": e["cobertura"], "suma": e["suma"],
+                             "hit3_glosario": e["hit3_glosario"], "hit3_guia_dev": e["hit3_guia-dev"],
+                             "hit3_guia_rag_dev": e["hit3_guia-rag-dev"], "abstenciones": e["abstenciones"]}, archivos, None)
+            print(f"MLflow: run {run}")
+        return 0
 
     if args.accion == "calibrar":
         h = _hibrida(proveedor, None)

@@ -245,3 +245,30 @@ def test_la_medicion_y_la_calibracion_quedan_en_mlflow(tmp_path, monkeypatch):
     assert medida["datasets"][0][0] == "guia-dev" and len(medida["archivos"]) == 2
     assert all(isinstance(v, float) and not math.isnan(v) for v in medida["metricas"].values())
     assert 0 < calibracion["metricas"]["umbral_coseno"] <= 1 and calibracion["tags"]["historia"] == "INV-72"
+
+
+# --- Enmienda 1, segunda ronda: el peso del BM25 y la cobertura sin coseno ---
+
+def test_fusion_con_pesos():
+    r = fusionar(["a", "b"], ["b", "a"], k=60, pesos=(2.0, 1.0))
+    assert [i for i, _ in r] == ["a", "b"] and r[0][1] == pytest.approx(2 / 61 + 1 / 62)
+    assert fusionar(["a"], ["b"], k=60) == fusionar(["a"], ["b"], k=60, pesos=(1.0, 1.0))
+
+
+async def test_sin_el_coseno_el_bm25_necesita_mas_cobertura():
+    """Una pregunta que el BM25 deja pasar con poca cobertura se calla si el coseno no confirma; con la cobertura de
+    siempre (0,5) pasaría."""
+    consulta = "como le subo una foto a un producto?"
+    assert INDICE.responde(consulta)                                        # el BM25 solo la deja pasar
+    cobertura = INDICE.cobertura(consulta, INDICE.buscar(consulta, 1)[0].fragmento["id"])
+    assert 0.5 <= cobertura < 0.65
+    estricta = Hibrida(INDICE, VECTORES, Simulado(), umbral=0.99)
+    laxa = Hibrida(INDICE, VECTORES, Simulado(), umbral=0.99, cobertura_sin_coseno=0.5)
+    assert (await estricta.buscar(consulta)).encontrados == [] and (await laxa.buscar(consulta)).encontrados
+
+
+async def test_la_calibracion_de_la_segunda_ronda_con_simulados():
+    h = Hibrida(INDICE, VECTORES, Simulado(), umbral=0.5)
+    r = await rec.calibrar_ronda2(h)
+    assert len(r["rejilla"]) == len(rec.PESOS_BM25) * len(rec.COBERTURAS) and r["n_negativos"] == 25
+    assert all(x["hit3_glosario"] <= 60 for x in r["rejilla"])

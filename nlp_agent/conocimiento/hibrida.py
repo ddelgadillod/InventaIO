@@ -8,6 +8,11 @@ Búsqueda híbrida de la guía y el glosario (INV-72, docs/INV-72-rag-hibrido.md
   embeddings siempre tienen un vecino más cercano, por eso el umbral. Se calibra solo con conjuntos de desarrollo
   (`evaluacion.rag_calibrar`), nunca con el de decisión.
 - **Respaldo:** si los embeddings fallan o tardan más de 2 s, se usa el BM25 solo, y el resultado lo dice.
+
+Segunda ronda (enmienda 1 del preregistro, 1-dic): la lista del BM25 pesa el doble en la fusión, para que el glosario
+no pierda su fragmento, y si el coseno no llega al umbral, el BM25 solo responde con una cobertura de la consulta de
+al menos 0,65 (la de siempre es 0,5): así calla preguntas cercanas al tema que comparten palabras con la guía. Los dos
+valores se calibraron con desarrollo (`evaluacion.rag_recuperacion calibrar --ronda 2`).
 """
 import asyncio
 import time
@@ -24,6 +29,9 @@ K_RRF = 60
 # experimento rag-recuperacion, run «calibración del umbral del coseno»
 UMBRAL_COSENO: float | None = 0.424856
 ESPERA_S = 2.0
+# Enmienda 1 (segunda ronda): calibrados con el glosario, guia-dev, abstencion-dev y guia-rag-dev de la ronda 1
+PESO_BM25 = 2.0
+COBERTURA_SIN_COSENO = 0.65
 
 
 @dataclass
@@ -45,19 +53,23 @@ class Busqueda:
     fusion: list[tuple[str, float]] = field(default_factory=list)
 
 
-def fusionar(*listas: list[str], k: int = K_RRF) -> list[tuple[str, float]]:
+def fusionar(*listas: list[str], k: int = K_RRF, pesos: tuple[float, ...] | None = None) -> list[tuple[str, float]]:
+    """Cada fragmento suma peso / (k + su posición) en cada lista; sin pesos, todas pesan 1."""
     puntaje: dict[str, float] = {}
-    for lista in listas:
+    for n, lista in enumerate(listas):
+        peso = pesos[n] if pesos else 1.0
         for posicion, i in enumerate(lista, 1):
-            puntaje[i] = puntaje.get(i, 0.0) + 1.0 / (k + posicion)
+            puntaje[i] = puntaje.get(i, 0.0) + peso / (k + posicion)
     return sorted(puntaje.items(), key=lambda x: (-x[1], x[0]))
 
 
 class Hibrida:
     def __init__(self, indice: Indice, vectores: dict[str, list[float]], proveedor, umbral: float | None = UMBRAL_COSENO,
-                 k_rrf: int = K_RRF, espera_s: float = ESPERA_S):
+                 k_rrf: int = K_RRF, espera_s: float = ESPERA_S, peso_bm25: float = PESO_BM25,
+                 cobertura_sin_coseno: float = COBERTURA_SIN_COSENO):
         self.indice, self.vectores, self.proveedor = indice, vectores, proveedor
         self.umbral, self.k_rrf, self.espera_s = umbral, k_rrf, espera_s
+        self.peso_bm25, self.cobertura_sin_coseno = peso_bm25, cobertura_sin_coseno
         self._por_id = {f["id"]: f for f in indice.fragmentos}
 
     @classmethod
@@ -94,8 +106,10 @@ class Hibrida:
             raise RuntimeError("UMBRAL_COSENO sin calibrar: correr evaluacion.rag_calibrar")
         coseno_max = cosenos[0][1] if cosenos else None
         pasa_coseno = coseno_max is not None and coseno_max >= self.umbral
-        fusion = fusionar([i for i, _ in bm25], [i for i, _ in cosenos], k=self.k_rrf)
-        encontrados = [Encontrado(self._por_id[i], round(p, 6)) for i, p in fusion[:k]] if pasa_bm25 or pasa_coseno else []
+        # Enmienda 1: sin el coseno, el BM25 necesita cubrir más de la consulta que su umbral de siempre
+        pasa_bm25_solo = pasa_bm25 and bool(bm25) and self.indice.cobertura(consulta, bm25[0][0]) >= self.cobertura_sin_coseno
+        fusion = fusionar([i for i, _ in bm25], [i for i, _ in cosenos], k=self.k_rrf, pesos=(self.peso_bm25, 1.0))
+        encontrados = [Encontrado(self._por_id[i], round(p, 6)) for i, p in fusion[:k]] if pasa_bm25_solo or pasa_coseno else []
         ms = (time.perf_counter() - inicio) * 1000
         return Busqueda(encontrados, "hibrida", coseno_max, pasa_bm25, pasa_coseno, ms=ms, bm25=bm25, cosenos=cosenos,
                         fusion=fusion, ms_embedding=ms_embedding, ms_aws=ms - ms_embedding + ms_bedrock)
