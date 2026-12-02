@@ -128,8 +128,8 @@ def test_las_metricas_se_suman_al_run_del_arnes(tmp_path):
             pass
 
     run = rj.registrar(Cliente(), ruta, {"conjunto": "guia-rag-dev (real, 40 preguntas)"},
-                       {"rag_fidelidad": 0.9, "rag_x": float("nan")}, {"juez_modelo": "gemma3:12b"}, [])
-    assert run == "run-1" and Cliente.completado[1] == {"rag_fidelidad": 0.9} and Cliente.completado[2]["juez"] == "gemma3:12b"
+                       {"rag_fidelidad": 0.9, "rag_x": float("nan")}, {"juez_modelo": "llama3.1:8b"}, [])
+    assert run == "run-1" and Cliente.completado[1] == {"rag_fidelidad": 0.9} and Cliente.completado[2]["juez"] == "llama3.1:8b"
 
 
 def test_la_validacion_del_juez(tmp_path):

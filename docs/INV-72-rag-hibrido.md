@@ -16,7 +16,10 @@
 
 **Decisiones del segundo formulario (1-dic, noche):**
 
-- **El juez:** Gemma 3 12B, local en Ollama.
+- **El juez:** Llama 3.1 8B, local en Ollama.
+  - Se eligió primero Gemma 3 12B, pero la prueba del 1-dic midió 55 segundos por llamada en la GPU de 8 GB: el modelo no cabe entero y corre en parte en el procesador.
+  - Con unas 1.140 llamadas habrían sido unas 17 horas. Llama 3.1 8B cabe en la GPU y tarda 3 segundos por llamada, unas 1,5 horas en total.
+  - El usuario eligió Llama 3.1 8B en un tercer formulario, el mismo 1-dic.
 - **El respaldo:** si el juez no pasa la validación con personas (kappa de Cohen por debajo de 0,6 en 40 juicios), se repite con Amazon Nova Pro en Bedrock.
 - **La regla principal:** la híbrida debe sumar al menos 3 preguntas al hit@3 (sección 7).
 - **El criterio 1:** si la híbrida entra, el usuario escribe 15 preguntas nuevas para confirmarlo (sección 8).
@@ -170,7 +173,7 @@ La abstención se mide en las 10 sin respuesta de `guia-rag-dev`, las 8 de `abst
 
 - **Respuestas:** las de Vera con Qwen3-32B en Bedrock, contra la pila de pruebas, en las 40 preguntas de `guia-rag-dev`.
 - **Calificación:** un juez de otra familia que Qwen, para que no califique sus propias respuestas.
-  - **Juez:** Gemma 3 12B (`gemma3:12b`), local en Ollama, sin costo por llamada.
+  - **Juez:** Llama 3.1 8B (`llama3.1:8b`), local en Ollama, sin costo por llamada.
   - **Configuración:** temperatura 0, salida en JSON con su esquema y contexto de 8192 tokens.
 - **Prompts del juez:** en español y versionados, con su huella.
 
@@ -192,7 +195,7 @@ La abstención se mide en las 10 sin respuesta de `guia-rag-dev`, las 8 de `abst
 
 - **La muestra:** la auditoría humana del criterio 6 incluye 40 juicios de fidelidad del juez, al azar con semilla 72 y repartidos entre los dos sistemas. El usuario los marca sin ver qué dijo el juez.
 - **Lo que se reporta:** la concordancia y la kappa de Cohen, con su intervalo.
-- **Si la kappa de Gemma queda por debajo de 0,6:**
+- **Si la kappa de Llama queda por debajo de 0,6:**
   - se repite toda la calificación con Amazon Nova Pro en Bedrock y se valida con los mismos 40 juicios;
   - si Nova Pro tampoco llega a 0,6, las métricas del juez quedan como orientativas y la fidelidad sale de la regla de adopción.
 
@@ -211,7 +214,7 @@ La abstención se mide en las 10 sin respuesta de `guia-rag-dev`, las 8 de `abst
 - **Costo por pregunta, en dólares:**
   - los tokens de Qwen;
   - los de Titan, en la búsqueda.
-- **El juez** no suma al costo del producto, porque es de la evaluación. Gemma no cuesta por llamada, y se reporta el tiempo que tomó. Si hace falta Nova Pro, su costo se reporta aparte.
+- **El juez** no suma al costo del producto, porque es de la evaluación. El juez local no cuesta por llamada, y se reporta el tiempo que tomó. Si hace falta Nova Pro, su costo se reporta aparte.
 - **Precios:** los configurados en el agente. El de Titan se confirma en la página de precios de Bedrock antes de medir.
 
 ### 6.6 Los intervalos
@@ -285,7 +288,7 @@ Todo queda en el servidor local (`http://127.0.0.1:5000`), con la etiqueta `hist
   - la versión del agente.
 - **Lo que se suma al mismo run** (`evaluacion.rag_juez --mlflow`):
   - **métricas:** las de las secciones 6.3 y 6.4, con el prefijo `rag_` y sus intervalos;
-  - **parámetros:** el modelo del juez (`gemma3:12b` y su digest de Ollama, o Nova Pro si se usó el respaldo) y la huella de sus prompts, que también van al registro de prompts de MLflow;
+  - **parámetros:** el modelo del juez (`llama3.1:8b` y su digest de Ollama, o Nova Pro si se usó el respaldo) y la huella de sus prompts, que también van al registro de prompts de MLflow;
   - **la validación del juez:** la concordancia, la kappa y su intervalo;
   - **artefactos:** el veredicto por afirmación y por pregunta;
   - **costo y tiempo del juez:** métricas aparte.

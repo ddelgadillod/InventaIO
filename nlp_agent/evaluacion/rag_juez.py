@@ -3,7 +3,7 @@ Las métricas de generación al estilo de RAGAS y las de la cita, con un juez (I
 secciones 6.3, 6.4 y 9.2).
 
     cd nlp_agent
-    bash ../scripts/ollama_wsl.sh iniciar                                   # el juez es local (gemma3:12b)
+    bash ../scripts/ollama_wsl.sh iniciar                                   # el juez es local (llama3.1:8b)
     AWS_PROFILE=inventaio-spike python -m evaluacion.rag_juez calificar \\
         ../evidencias/resultados-agente/<fecha>_<entorno>/qwen.qwen3-32b-v1_0_nube_real.jsonl --mlflow
 
@@ -41,7 +41,8 @@ from evaluacion import rag_estadistica as est
 RAIZ = Path(__file__).resolve().parents[2]
 CACHE = RAIZ / "evidencias" / "rag" / "juez-cache.jsonl"
 SALIDA = RAIZ / "evidencias" / "rag"
-MODELO_JUEZ = "gemma3:12b"
+# Formulario del 1-dic: Gemma 3 12B tardaba 55 s por llamada en la GPU de 8 GB (unas 17 h); Llama 3.1 8B, 3 s
+MODELO_JUEZ = "llama3.1:8b"
 OLLAMA = "http://127.0.0.1:11434"
 CITA = re.compile(r"\n?Fuente: Guía de uso, sección (\d+\.\d+)[^\n]*")
 MAX_CONTEXTO_DATOS = 3000          # caracteres de un resultado de datos en el contexto del juez (num_ctx 8192)
