@@ -1,0 +1,372 @@
+{
+ "version": "guia-holdout-2",
+ "fecha_datos": "2025-12-31",
+ "estado": "borrador del 2-dic-2026: lo valida y reescribe el usuario antes de congelar; no se mide hasta congelarlo (docs/INV-72-rag-hibrido.md, enmienda 2)",
+ "descripcion": "Confirmación del criterio 1 de INV-72 en la tercera ronda: 15 preguntas de uso nuevas, redactadas por el agente sin correr la búsqueda sobre ellas, sobre temas que no repiten las preguntas anteriores, y validadas y reescritas por el usuario. Se congelan y se miden una sola vez (hit@3 >= 0,8).",
+ "preguntas": [
+  {
+   "id": "hg2-01",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "donde veo quien es el proveedor de un producto",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.3"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "En Inventario, con un clic en el nombre del producto se abre su detalle; ahí aparecen el proveedor y las fotos de inventario. El proveedor es un dato simulado, porque los reportes de ventas no traen compras.",
+   "bloque": "A",
+   "nota": "Buscar en la guía, sin consultar datos. Explicar dónde se ve el proveedor y aclarar que es un dato simulado."
+  },
+  {
+   "id": "hg2-02",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "GLORIETA",
+   "tipo": "herramienta",
+   "pregunta": "por que la fecha en que se entreno el modelo sale un dia adelantada en predicciones",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "10.3",
+    "12.6"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "La fecha del modelo se escribe en hora universal (UTC). Si el modelo se exportó en la noche en Colombia, la pantalla puede mostrar el día siguiente. No es un error.",
+   "bloque": "B",
+   "nota": "Buscar en la guía, sin consultar datos. Explicar la hora universal."
+  },
+  {
+   "id": "hg2-03",
+   "rol": "admin_bodega",
+   "sucursal_usuario": "BODEGA_CENTRAL",
+   "tipo": "herramienta",
+   "pregunta": "vera saca la informacion de internet o de donde la saca?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "17.2",
+    "16.1"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "No usa internet. Vera consulta el Core API con las mismas consultas que usan las pantallas y con el permiso de quien pregunta, así que no ve más que esa persona. Las explicaciones salen del glosario del negocio y de la guía de uso.",
+   "bloque": "C",
+   "nota": "Buscar en la guía, sin consultar datos. Decir que no usa internet y de dónde salen las cifras y las explicaciones."
+  },
+  {
+   "id": "hg2-04",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "LA 21",
+   "tipo": "herramienta",
+   "pregunta": "como actualizo las alertas sin tener que recargar toda la pagina",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "En la pantalla de Alertas, arriba, junto a la ubicación, está el botón «Actualizar».",
+   "bloque": "A",
+   "nota": "Buscar en la guía, sin consultar alertas. Nombrar el botón."
+  },
+  {
+   "id": "hg2-05",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "por q en compras me sale el mismo producto 2 veces",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.7",
+    "11.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "La tabla de compras tiene una fila por producto y destino: el mismo producto aparece una vez por cada sucursal o por la Bodega Central a la que va. La columna «Destino» dice para dónde es cada línea.",
+   "bloque": "B",
+   "nota": "Buscar en la guía, sin consultar compras. Explicar que hay una fila por producto y destino."
+  },
+  {
+   "id": "hg2-06",
+   "rol": "admin_bodega",
+   "sucursal_usuario": "BODEGA_CENTRAL",
+   "tipo": "herramienta",
+   "pregunta": "como veo en compras solo lo que hay que pedir para la bodega",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.7",
+    "11.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "En Recomendaciones, pestaña Compras, se elige la Bodega Central en el selector de ubicación, que tienen el gerente y el administrador de bodega. La columna «Destino» dice si la compra va a una sucursal o a la Bodega.",
+   "bloque": "A",
+   "nota": "Buscar en la guía, sin consultar compras. Explicar el selector de ubicación."
+  },
+  {
+   "id": "hg2-07",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "es posible que vera me diga que tan acertado fue el pronostico de la semana pasada?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "17.2"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. Si la fecha ya pasó, Vera pronostica con lo que se sabía el día anterior y lo compara con lo que se vendió de verdad. Para un día o un rango la cifra es una aproximación, porque reparte el pronóstico de 15 días hábiles.",
+   "bloque": "C",
+   "nota": "Responder que sí y cómo, con la guía. Puede ofrecer hacerlo, pero no tiene que consultar el pronóstico para responder."
+  },
+  {
+   "id": "hg2-08",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "LA 21",
+   "tipo": "herramienta",
+   "pregunta": "por que vera le pone parcial a algunos meses cuando le pido las ventas",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "16.1"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Si un mes o un año tiene ventas en solo una parte de sus días, como el primer año de datos o el periodo en curso, Vera lo marca «(parcial)» y no lo usa para el máximo, el mínimo ni la variación.",
+   "bloque": "B",
+   "nota": "Buscar en la guía, sin consultar ventas. Explicar qué es un periodo parcial."
+  },
+  {
+   "id": "hg2-09",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "donde veo q version tiene la aplicacion",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.1"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "En la barra superior, que muestra la página en la que se está y la versión de la aplicación.",
+   "bloque": "A",
+   "nota": "Buscar en la guía, sin consultar datos. Decir dónde está la versión."
+  },
+  {
+   "id": "hg2-10",
+   "rol": "admin_bodega",
+   "sucursal_usuario": "BODEGA_CENTRAL",
+   "tipo": "herramienta",
+   "pregunta": "por que la bodega no tiene alertas de productos que no se mueven",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "11.5"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "La Bodega Central no tiene alertas de «sin movimiento» ni de «rotación baja», porque no vende. Sí puede tener alertas de inconsistencia, stock crítico y stock bajo.",
+   "bloque": "B",
+   "nota": "Buscar en la guía, sin consultar alertas. Explicar que la Bodega no vende."
+  },
+  {
+   "id": "hg2-11",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "si no le digo a vera de que sede, de cual me trae las ventas?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "17.4"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "De todas las que ve la persona: Vera pone solo los filtros que la pregunta nombra. Al gerente le trae todas las sucursales; al administrador de sucursal, la suya.",
+   "bloque": "C",
+   "nota": "Buscar en la guía, sin consultar ventas. Explicar la regla de los filtros."
+  },
+  {
+   "id": "hg2-12",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "GLORIETA",
+   "tipo": "herramienta",
+   "pregunta": "en reportes es posible escoger unas fechas exactas, por ejemplo del 5 al 20 del mes?",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.5"
+   ],
+   "estilo": "es_posible",
+   "pide_datos": false,
+   "respuesta_referencia": "Sí. Además de los atajos Mes, Trimestre, Año y Todo, Reportes tiene las fechas «Desde» y «Hasta». El administrador de sucursal queda fijo en la suya.",
+   "bloque": "A",
+   "nota": "Responder que sí y cómo, con la guía, sin consultar ventas."
+  },
+  {
+   "id": "hg2-13",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "el precio que da vera de un producto es el de hoy o de donde lo saca",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "16.1"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "El precio y el costo del catálogo son los de la última venta registrada del producto. El margen realizado, en cambio, sale de las ventas del periodo.",
+   "bloque": "B",
+   "nota": "Buscar en la guía, sin consultar el producto. Explicar de dónde sale el precio."
+  },
+  {
+   "id": "hg2-14",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "LA 21",
+   "tipo": "herramienta",
+   "pregunta": "que hace vera si le pregunto algo que no esta en la guia",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "17.3"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "Si nada en el glosario ni en la guía cubre la pregunta, la búsqueda no devuelve resultados y Vera dice que no tiene esa información, en vez de improvisar. Cuando sí responde con el glosario o la guía, cita la sección.",
+   "bloque": "C",
+   "nota": "Buscar en la guía, sin consultar datos. Explicar que no improvisa."
+  },
+  {
+   "id": "hg2-15",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "busco un producto en predicciones y me salen muchisimos, no encuentro el que es",
+   "esperado": [
+    {
+     "herramienta": "buscar_en_glosario",
+     "argumentos": {},
+     "opcionales": {
+      "consulta": "*"
+     }
+    }
+   ],
+   "seccion_esperada": [
+    "12.6"
+   ],
+   "estilo": "uso",
+   "pide_datos": false,
+   "respuesta_referencia": "La lista de Predicciones muestra solo los primeros resultados: hay que escribir más del nombre, la familia o el código para acotar. También se puede buscar por el código del producto.",
+   "bloque": "A",
+   "nota": "Buscar en la guía, sin consultar el pronóstico. Explicar cómo acotar la búsqueda."
+  }
+ ]
+}
