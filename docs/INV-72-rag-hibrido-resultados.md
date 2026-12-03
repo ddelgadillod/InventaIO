@@ -1,14 +1,14 @@
 # INV-72: resultados de la búsqueda de la guía y de la evaluación del RAG
 
-**Fecha:** 2-dic-2026. **Preregistro:** `docs/INV-72-rag-hibrido.md`, con sus enmiendas 1, 2 y 3. Todos los números salen de las corridas registradas en MLflow (sección 8). Las respuestas completas están en la carpeta privada `evidencias/`.
+**Fecha:** 2-dic-2026, actualizado el 3-dic con la fidelidad del juez y la medida por cifras del criterio 4. **Preregistro:** `docs/INV-72-rag-hibrido.md`, con sus enmiendas 1, 2 y 3. Todos los números salen de las corridas registradas en MLflow (sección 8). Las respuestas completas están en la carpeta privada `evidencias/`.
 
 ## 1. Resumen
 
 - **Decisión:** se adopta el **reordenamiento con Qwen** (tercera ronda). Las dos primeras rondas, la búsqueda híbrida con y sin ajuste, no se adoptaron.
 - **Criterio 1** (la sección correcta entre las tres primeras en al menos el 80 % de preguntas nuevas): **cumple**, 14 de 15 (93 %; intervalo de Wilson del 95 %: 70 % a 99 %). Con la búsqueda anterior, las primeras 15 preguntas del usuario dieron 3 de 15.
-- **Criterio 2** (la cita de la sección): Vera cita la sección esperada en el **78 %** de las respuestas del conjunto de decisión, frente al 57 % con la búsqueda anterior.
+- **Criterio 2** (la cita de la sección esperada en al menos el 80 % del conjunto de aceptación de la guía): **cumple**, 92 % (97 de 105; antes, 90 %). En el conjunto de decisión de la tercera ronda, 78 % frente al 57 % de la búsqueda anterior.
 - **Criterio 3** (el glosario): 60 de 60 con los dos sistemas.
-- **Criterio 4** (la regresión de Vera): el conjunto de 61 preguntas no empeora. Dos guardas fallaron por poco, en respuestas donde el reordenamiento no llegó a ejecutarse (sección 5). El usuario decidió adoptar después de ver esos datos.
+- **Criterio 4** (la regresión de Vera): **cumple**. El conjunto de 61 preguntas no empeora y el borrador respalda el 98,7 % de sus cifras (meta: 95 %). Falló una guarda de la regresión, la herramienta correcta en la guía, en respuestas donde el reordenamiento no llegó a ejecutarse (sección 5). El usuario decidió adoptar después de ver esos datos.
 - **Criterio 5** (la decisión con la regla preregistrada): la regla se aplicó tal como estaba escrita. La tercera ronda cumple los puntos 1 a 5.
 - **Criterio 6** (Vera no inventa): el verificador de entidades da 100 % en las corridas de la versión adoptada. La auditoría humana no se entregó (sección 6).
 
@@ -81,19 +81,22 @@ Línea base: las corridas del 1-dic con el mismo prompt (huella `5fc61cfc479a`) 
 | Cifras del bug, segunda parte (8) | 96 % → 88 % (sin significancia) | — | cumple |
 | **Guía (35)** | 90 % → 92 % | **97 % → 93 % (−3,8 puntos, IC −7,6 a −1,0)** | **no cumple** |
 
-**La fidelidad del borrador en las 61 preguntas** (criterio 4: al menos el 95 % de las respuestas sin cifras sin respaldo): **95,1 % → 94,5 %**, es decir, 174 → 173 de 183, una respuesta menos.
+**La fidelidad del borrador en las 61 preguntas:**
+- **Por cifras** (criterio 4: el borrador respalda al menos el 95 % de sus cifras): **98,0 % → 98,7 %**, de 1.265 y 1.138 cifras. Cumple.
+- **Por respuestas** (la meta de MLflow, más estricta: ninguna cifra sin respaldo en toda la respuesta): 95,1 % → 94,5 %, es decir, 174 → 173 de 183.
+- El 2-dic se reportó solo la medida por respuestas, como si fuera la del criterio. El 3-dic se midió por cifras, que es lo que piden el criterio y el punto 6 del preregistro.
 
 **Por qué no se atribuyen al reordenamiento:**
 - **Guía:** cuatro preguntas perdieron una corrida cada una.
   - En tres, Vera respondió sin llamar ninguna herramienta.
   - En la cuarta llamó al pronóstico en vez de a la guía.
   - Esa elección ocurre antes de cualquier búsqueda, con el mismo prompt en las dos versiones.
-- **Borrador:** las respuestas sin respaldo son de las mismas 5 preguntas que en la base.
+- **Borrador, medido por respuestas:** las respuestas con alguna cifra sin respaldo son de las mismas 5 preguntas que en la base.
   - Ocho de las 10 no usaron la guía.
   - Las otras dos son el saludo («Hola Inventaio, como va todo el dia de hoy?»), en el que Vera inventa una fecha y una hora en las dos versiones.
   - En la base pasaba sin verificar porque no llamaba a ninguna herramienta. Con el reordenamiento la verificación lo detectó y la respuesta final salió corregida.
 
-**Decisión del usuario (formulario del 2-dic, después de ver estos datos):** adoptar y documentarlo así.
+**Decisión del usuario (formulario del 2-dic, después de ver estos datos):** adoptar y documentarlo así. El formulario presentó como guardas falladas la herramienta en la guía y el borrador por respuestas. Con el borrador medido por cifras, solo falla la primera.
 
 ## 6. Criterio 6 y el juez
 
@@ -108,6 +111,17 @@ Línea base: las corridas del 1-dic con el mismo prompt (huella `5fc61cfc479a`) 
 - **No se validó con personas.** El usuario decidió no hacer las 40 marcas: tiene todo el contexto del negocio y administra el proyecto, así que sus marcas podrían sesgar la validación.
 - **Lo que queda:** como preveía la sección 6.3 del preregistro, sus métricas se reportan como dato y no deciden. Si otra persona hace las marcas, el kappa se calcula con `rag_juez kappa`.
 - **Primera ronda:** la fidelidad dio 0,61 con la búsqueda anterior y 0,59 con la híbrida.
+- **Tercera ronda** (las 120 respuestas de cada sistema en `guia-rag-dev-3`; diferencia pareada por pregunta con su intervalo del 95 % por bootstrap):
+
+  | Métrica del juez | Búsqueda anterior | Reordenamiento | Diferencia |
+  | --- | --- | --- | --- |
+  | Fidelidad (afirmaciones respaldadas por el contexto) | 0,66 | 0,69 | +0,03 [−0,04; +0,10] |
+  | Relevancia de la respuesta | 0,48 | 0,54 | +0,05 [+0,02; +0,09] |
+  | Precisión del contexto | 0,71 | 0,76 | +0,00 [−0,10; +0,10] |
+  | Recall del contexto | 0,67 | 0,71 | +0,06 [−0,03; +0,17] |
+  | Similitud con la respuesta de referencia | 0,57 | 0,61 | +0,04 [+0,02; +0,06] |
+
+  Ninguna empeora. La relevancia y la similitud suben con significancia, y la fidelidad queda igual dentro de su intervalo. Con la búsqueda anterior, el juez falló en 4 respuestas, y en ninguna con el reordenamiento.
 
 **Pendiente del criterio 6:**
 - **Conjunto de trampas** (32 preguntas en 8 tipos): está en borrador, a la espera de la revisión del usuario.
@@ -127,7 +141,7 @@ Línea base: las corridas del 1-dic con el mismo prompt (huella `5fc61cfc479a`) 
 | Recuperación de la tercera ronda (10 runs) | `rag-recuperacion` | «bm25 · … · ronda 3» y «reordenada · … · ronda 3» |
 | Decisión de la tercera ronda | `rag-comparacion` | `06c72844a43245f4be90201fce26b4b9` |
 | Criterio 1 | `rag-recuperacion` | `a22c2461cfe142f2be365cc5c2bb55ab` |
-| Vera, punto 5 | `agente-conjunto-guia-rag-dev-3` | `aad1df7fefaa4970abf7d3fef3754bcd` (anterior), `2f37117c84b14fe7bed748e2a55af597` (reordenamiento) |
+| Vera, punto 5, con las métricas del juez | `agente-conjunto-guia-rag-dev-3` | `aad1df7fefaa4970abf7d3fef3754bcd` (anterior), `2f37117c84b14fe7bed748e2a55af597` (reordenamiento) |
 | Regresión | experimentos de cada conjunto, runs de tipo comparación | guía `d7891bc0`, abstención `ad4e6e40`, 61 preguntas `42ffc445`, cifras `925a94c9` y `3292d38c` |
 
 **Costo en Bedrock de la tercera ronda:** unos US$1,4 (US$0,5 de Vera con las dos búsquedas y US$0,85 de la regresión; la recuperación, centavos).
