@@ -104,6 +104,7 @@ Todo por variables de entorno (`.env.example`):
 | `FIDELIDAD_RETENER` | `true` | Verifica la respuesta antes de mostrarla; con `false`, transmite sin verificar (Z1) |
 | `HISTORIAL_PRESUPUESTO` | 1.500 (500 con el perfil corto) | Tokens del historial (Z7) |
 | `MEJORAS` | `ninguna` | Interruptores de INV-33 separados por coma, o los grupos `activas` y `final` |
+| `EMBEDDINGS_ESPERA_S` | 2 | INV-72: espera máxima de Titan por búsqueda; si se pasa, la búsqueda de la guía queda con el BM25 |
 | `BEDROCK_REGION` | `us-east-2` | INV-67: región de Bedrock y de la firma; Ohio, la del staging (D-R3) |
 | `BEDROCK_ENDPOINT` | `runtime` | INV-67: `runtime` (`bedrock-runtime…/openai/v1`) o `mantle` (`bedrock-mantle…/v1`) |
 | `BEDROCK_PRECIO_ENTRADA`, `BEDROCK_PRECIO_SALIDA` | 0,15 y 0,60 | INV-67: US$ por millón de tokens, para el costo que calcula el arnés |
@@ -240,13 +241,23 @@ de la guía que trajo la búsqueda («Fuente: Guía de uso, sección 12.7 Recome
   - Devuelve 3 fragmentos, o `sin_resultados` si el mejor no pasa el umbral doble de INV-40 (puntaje y cobertura por IDF; antes, el 60 % de las palabras). Así el agente dice que no tiene la información en vez de inventarla.
 - **Medición:** hit@3 sobre `conocimiento/consultas_hit3.json` (60 consultas): 1,0. Las 8 preguntas de fuera del glosario dan `sin_resultados`.
 
-**Cómo agregar embeddings** (criterio 2; hoy no, porque la GPU es del modelo):
-1. Un modelo de embeddings pequeño en CPU (por ejemplo `nomic-embed-text` por Ollama, o uno de sentence-transformers).
-2. `conocimiento/construir.py` guarda el vector de cada fragmento en el corpus.
-3. `Indice` combina el puntaje BM25 normalizado con la similitud coseno (búsqueda híbrida).
-4. Se recalibra `UMBRAL_COBERTURA` con `consultas_hit3.json` y se mide con el bloque C del v1.
-
-Son unas decenas de fragmentos: no hace falta una base de datos vectorial.
+**El reordenamiento de la búsqueda (INV-72, tercera ronda; adoptado el 2-dic).** Con `MEJORAS=...,reordenar`,
+`buscar_en_glosario` busca así (`conocimiento/hibrida.py` y `conocimiento/reordenar.py`):
+1. **Candidatos:** la búsqueda híbrida, BM25 más Titan Text Embeddings V2 con fusión por rangos, sin umbral. Toma los 10
+   primeros de la pregunta del usuario y los 10 de la consulta del modelo, sin repetir y hasta 15.
+2. **Elección:** Qwen3-32B (el modelo de Vera, en Ohio) lee el texto completo de los candidatos y elige hasta 3, en
+   orden, o ninguno. Si no elige ninguno, Vera dice que no tiene esa información. Si elige al menos uno, se completa
+   hasta 3 con el orden de la fusión.
+3. **Respaldo:** si Qwen falla o responde algo que no se entiende, queda la híbrida con su umbral. Si Titan falla o tarda
+   más de `EMBEDDINGS_ESPERA_S`, queda el BM25 de siempre.
+- **Los vectores** de los fragmentos están en `conocimiento/vectores.json` (Titan, 1.024 dimensiones):
+  - se regeneran con `python -m conocimiento.vectores generar` cuando cambia el corpus;
+  - `python -m conocimiento.vectores comprobar` y una prueba avisan si quedaron desactualizados.
+- **Permisos:** `bedrock:InvokeModel` sobre Titan V2 en us-east-2, que va en OpenTofu, además del permiso de Qwen.
+- **Costo y tiempo:** unos US$0,0003 por búsqueda; p95 de 1,7 s medido desde el equipo local.
+- **Medición y decisión:** `docs/INV-72-rag-hibrido.md` (el preregistro) y `docs/INV-72-rag-hibrido-resultados.md`. La
+  sección correcta entre las 3 primeras: 30 de 30 en el conjunto de decisión (antes, 17) y 14 de 15 en las preguntas
+  nuevas del usuario (antes, 3 de 15).
 
 ## Trazabilidad en MLflow (INV-31)
 
@@ -413,8 +424,9 @@ El diseño está en `docs/INV-82-requerimientos.md`, secciones 4.4 a 4.8.
 - **Rankings:** `productos_mas_vendidos` solo ordena productos; las sucursales y las categorías van en `historial_ventas` con
   `por`.
 - **Histórico de un producto:** con el catálogo del análisis, ni el prompt ni la descripción logran que el modelo agrupe por
-  año («histórico de ventas de …» salía por quincenas). Por eso el despliegue enciende una sola mejora de INV-33, P6
-  (`MEJORAS=agrupacion` en los dos compose, en k8s y en `.env.example`): si la pregunta dice «histórico», «por año» o
+  año («histórico de ventas de …» salía por quincenas). Por eso el despliegue enciende la mejora P6 de INV-33
+  (`MEJORAS=agrupacion,reordenar` en los dos compose, en k8s y en `.env.example`; `reordenar` es la búsqueda de la guía
+  adoptada el 2-dic, ver «Conocimiento»): si la pregunta dice «histórico», «por año» o
   «años» y la llamada no trae agrupación, días, `por` ni `anios`, agrupa por año. El valor por defecto del código sigue
   siendo `ninguna`.
 - **Respaldo:** si el borrador no pasa la verificación, la respuesta de respaldo empieza con las conclusiones del análisis,

@@ -9,6 +9,7 @@ la fecha del dato (criterio 4), con las cantidades por `texto_cantidad`. Las
 descripciones son las del catálogo v0 que midió el spike, con los ajustes que
 pidieron los datos reales (docs/INV-32-requerimientos.md, sección 4).
 """
+import asyncio
 import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
@@ -73,6 +74,11 @@ ORDEN_URGENCIA_COMPRA = {"urgente": 0, "alta": 1, "normal": 2}
 ORDEN_URGENCIA_TRASLADO = {"urgente": 0, "alta": 1, "normal": 2, "vigilancia": 3}
 ESTADOS = ("ok", "bajo", "critico", "inconsistencia")
 HORIZONTE = "15 días hábiles"
+
+
+async def _nada():
+    """La segunda búsqueda del glosario cuando la pregunta es la misma consulta."""
+    return [], None
 
 
 def _etiqueta(base: str, *partes: str | None) -> str:
@@ -1654,30 +1660,76 @@ class BuscarEnGlosario(Herramienta):
     class Parametros(BaseModel):
         consulta: str = Field(min_length=2, description="El término o la pregunta, con las palabras del usuario.")
 
+    _hibrida = None
+    _reordenador = None
+
     @classmethod
     def indice(cls) -> Indice:
         if cls._indice is None:
             cls._indice = Indice.desde_archivo()
         return cls._indice
 
+    @classmethod
+    def hibrida(cls):
+        if cls._hibrida is None:
+            from conocimiento.hibrida import Hibrida
+            from core.config import get_settings
+            s = get_settings()
+            cls._hibrida = Hibrida.desde_archivos(s.BEDROCK_REGION, s.EMBEDDINGS_ESPERA_S)
+        return cls._hibrida
+
+    @classmethod
+    def reordenador(cls):
+        """INV-72, tercera ronda: el mismo modelo de Vera en Bedrock (Ohio), con el modelo fijo para que una variable
+        de entorno de Ollama no lo cambie."""
+        if cls._reordenador is None:
+            from conocimiento.reordenar import Reordenador
+            from core.config import MODELOS_BEDROCK, Settings, get_settings
+            from llm.bedrock import ClienteBedrock
+            s = get_settings()
+            llm = ClienteBedrock(Settings(LLM_PROVEEDOR="bedrock", LLM_MODELO=MODELOS_BEDROCK[s.BEDROCK_ENDPOINT],
+                                          BEDROCK_REGION=s.BEDROCK_REGION, BEDROCK_ENDPOINT=s.BEDROCK_ENDPOINT))
+            cls._reordenador = Reordenador(cls.hibrida(), llm)
+        return cls._reordenador
+
     def etiqueta(self, p):
         return _etiqueta(self.titulo_base, p.consulta)
 
+    async def _buscar(self, ctx, texto: str):
+        """INV-72 (docs/INV-72-rag-hibrido.md): con la mejora `hibrida`, BM25 más Titan con fusión por rango
+        recíproco, y el modo («hibrida», o «bm25» si Bedrock falló); sin ella, el BM25 de siempre."""
+        activa = getattr(ctx, "activa", None)
+        if activa and activa("hibrida"):
+            b = await self.hibrida().buscar(texto)
+            return b.encontrados, b.modo
+        return self.indice().responde(texto), None
+
     async def ejecutar(self, ctx, p):
-        encontrados = self.indice().responde(p.consulta)
         pregunta = (getattr(ctx, "pregunta", None) or "").strip()
-        if pregunta and pregunta.lower() != p.consulta.strip().lower():
+        otra = bool(pregunta) and pregunta.lower() != p.consulta.strip().lower()
+        activa = getattr(ctx, "activa", None)
+        if activa and activa("reordenar"):
+            # Una sola llamada al modelo, con la pregunta del usuario y los candidatos de los dos textos
+            r = await self.reordenador().buscar(pregunta or p.consulta, *([p.consulta] if otra else []))
+            encontrados, modo, otra = r.encontrados, r.modo, False
+        else:
+            # Las dos búsquedas a la vez: con la híbrida, cada una espera a Titan
+            (encontrados, modo), (otros, modo_pregunta) = await asyncio.gather(
+                self._buscar(ctx, p.consulta), self._buscar(ctx, pregunta) if otra else _nada())
+        if otra:
             # INV-72 (decisión del usuario del 1-dic): el modelo suele acortar la pregunta a una o dos palabras
             # («pronóstico») y así solo aparece el glosario; con la pregunta del usuario aparece también la guía
             vistos = {e.fragmento["id"] for e in encontrados}
-            encontrados += [e for e in self.indice().responde(pregunta) if e.fragmento["id"] not in vistos]
+            encontrados += [e for e in otros if e.fragmento["id"] not in vistos]
             encontrados = encontrados[:MAX_FRAGMENTOS_GLOSARIO]
+            modo = "bm25" if "bm25" in (modo, modo_pregunta) else modo
+        busqueda = {"busqueda": modo} if modo else {}
         if not encontrados:
             return Resultado(para_modelo={
-                "resultado": "sin_resultados", "consulta": p.consulta,
+                "resultado": "sin_resultados", "consulta": p.consulta, **busqueda,
                 "indicacion": "El glosario no tiene esa información: dilo y no la inventes. Ofrece lo que sí puedes consultar."})
         return Resultado(para_modelo={
-            "resultado": "encontrado", "total": len(encontrados),
+            "resultado": "encontrado", "total": len(encontrados), **busqueda,
             "fragmentos": [{**{k: e.fragmento[k] for k in ("id", "titulo", "fuente", "texto")}, **_cita(e.fragmento)}
                            for e in encontrados],
             "indicacion": ("Responde con estos fragmentos, en lenguaje sencillo, y cita la fuente. Si usas uno de la guía "

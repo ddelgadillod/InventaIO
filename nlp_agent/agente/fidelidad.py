@@ -125,6 +125,110 @@ def cifras_no_respaldadas(texto: str, contexto: str, resultados: list[Any], porc
             if not all(v <= UMBRAL_CONTEO for v in lecturas(m.group())) and not lecturas(m.group()) & validas]
 
 
+# --- INV-72, criterio 6 (docs/VERA-ALUCINACION-Y-METRICAS.md, sección 6, fase 3): las entidades respaldadas ---
+# Cada código o nombre de producto, sucursal o fecha que aparece en la respuesta debe venir de una herramienta, de la
+# pregunta o de las instrucciones de Vera (que nombran las sucursales del rol). Los nombres de productos y sucursales
+# se escriben en mayúsculas en los datos; las siglas de la aplicación no son entidades
+SIGLAS = frozenset("""IA OK API INV CSV IVA UTC PDF SKU ID URL ML GR KG KL UND CC UNID MA DIA SI NO PWA SUS AWS""".split())
+MESES_NUMERO = {m: n for n, m in enumerate(("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+                                     "septiembre", "octubre", "noviembre", "diciembre"), 1)}
+_MES = "(" + "|".join(MESES_NUMERO) + "|setiembre)"
+CODIGO_PRODUCTO = re.compile(r"\bP\d{2,6}\b")
+# Una palabra en mayúsculas no puede seguir en minúscula («LA 21. Por…» no es «LA 21. P») y una cifra con separador de
+# miles corta el nombre («PRINCIPAL 1.308 unidades»): los tamaños de los productos no lo llevan («2000 ML», «* 900»)
+_PALABRA = r"[A-ZÁÉÍÓÚÑ0-9+][A-ZÁÉÍÓÚÑ0-9+./]*(?![a-záéíóúñ])"
+MAYUSCULAS = re.compile(r"(?<![\wÁÉÍÓÚÑ])[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9+]+(?![a-záéíóúñ])(?:[ \t]*\*?[ \t]*(?!\d{1,3}(?:[.,]\d{3})+\b)"
+                        + _PALABRA + ")*")
+FECHA_LARGA = re.compile(r"\b(\d{1,2}) de " + _MES + r" de (\d{4})\b", re.I)
+FECHA_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+MES_ANIO = re.compile(r"(?<!\d de )\b" + _MES + r" (?:de|del) (\d{4})\b", re.I)
+# Las herramientas escriben el mes abreviado: «2 ene a 16 ene 2025», «dic 2024» (falsos positivos del 2-dic)
+ABREVIADOS = {m[:3]: n for m, n in MESES_NUMERO.items()} | {"set": 9}
+FECHA_CORTA = re.compile(r"\b(?:(\d{1,2}) )?(" + "|".join(ABREVIADOS) + r")\.? (?:de )?(\d{4})\b", re.I)
+# Sin año y la hora del día (2-dic): en el saludo, Vera escribía «Hoy, 15 de octubre, … a las 10:00 AM» sin consultar
+# nada, y el verificador no lo veía
+DIA_MES = re.compile(r"\b(\d{1,2}) de " + _MES + r"\b(?!,? (?:de|del) \d{4})", re.I)
+HORA = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)(?:\s?(?:[ap]\.?\s?m\.?)(?!\w))?", re.I)
+
+
+def _compacto(texto: str) -> str:
+    """Mayúsculas, sin tildes y solo letras y dígitos: «AC DIANA * 900» y «AC DIANA *900» son lo mismo."""
+    return re.sub(r"[^A-Z0-9]", "", unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().upper())
+
+
+def _mes(nombre: str) -> int:
+    return MESES_NUMERO.get(nombre.lower().replace("setiembre", "septiembre"), 0)
+
+
+def _fechas(texto: str) -> set[str]:
+    """Las fechas que aparecen en un texto, en ISO: las completas y, como «AAAA-MM», los meses."""
+    salida = {f"{a}-{m}-{d}" for a, m, d in FECHA_ISO.findall(texto)}
+    salida |= {f"{a}-{m}" for a, m, _ in FECHA_ISO.findall(texto)}
+    salida |= {m.group(0)[:7] for m in re.finditer(r"\b\d{4}-\d{2}\b", texto)}
+    for d, mes, a in FECHA_LARGA.findall(texto):
+        salida |= {f"{a}-{_mes(mes):02d}-{int(d):02d}", f"{a}-{_mes(mes):02d}"}
+    for mes, a in MES_ANIO.findall(texto):
+        salida.add(f"{a}-{_mes(mes):02d}")
+    for d, mes, a in FECHA_CORTA.findall(texto):
+        n = ABREVIADOS[mes.lower()]
+        salida.add(f"{a}-{n:02d}")
+        if d:
+            salida.add(f"{a}-{n:02d}-{int(d):02d}")
+    return salida
+
+
+def entidades(texto: str) -> list[tuple[str, str]]:
+    """Las entidades de la respuesta: (tipo, texto) con tipo «codigo», «nombre» o «fecha»."""
+    salida = [("codigo", m) for m in CODIGO_PRODUCTO.findall(texto)]
+    for m in MAYUSCULAS.finditer(texto):
+        nombre = m.group(0).strip(" *.,/")
+        palabras = nombre.split()
+        if CODIGO_PRODUCTO.fullmatch(nombre) or (len(palabras) == 1 and (nombre in SIGLAS or len(nombre) < 4)):
+            continue
+        salida.append(("nombre", nombre))
+    for m in FECHA_LARGA.finditer(texto):
+        salida.append(("fecha", m.group(0)))
+    for m in FECHA_ISO.finditer(texto):
+        salida.append(("fecha", m.group(0)))
+    for m in MES_ANIO.finditer(texto):
+        salida.append(("fecha", m.group(0)))
+    for m in DIA_MES.finditer(texto):
+        salida.append(("dia_mes", m.group(0)))
+    for m in HORA.finditer(texto):
+        salida.append(("hora", m.group(0)))
+    return salida
+
+
+def entidades_no_respaldadas(texto: str, contexto: str, resultados: list[Any]) -> list[str]:
+    """Las entidades de la respuesta que no vienen de las herramientas, la pregunta ni las instrucciones (`contexto`)."""
+    fuente = contexto + "\n" + json.dumps(resultados, ensure_ascii=False, default=str)
+    compacta, fechas = _compacto(fuente), _fechas(fuente)
+    malas = []
+    palabras_fuente = set(re.findall(r"[a-záéíóúñ]+|\d{4}", fuente.lower()))
+    for tipo, valor in entidades(texto):
+        if tipo == "fecha":
+            iso = _fechas(valor)
+            ok = bool(iso & fechas)
+            m = MES_ANIO.fullmatch(valor.strip())
+            if not ok and m:
+                # «diciembre de 2025» cuando la herramienta trae el periodo «diciembre» y el año 2025 por separado
+                mes, anio = m.group(1).lower(), m.group(2)
+                ok = anio in palabras_fuente and (mes in palabras_fuente or mes[:3] in palabras_fuente)
+        elif tipo == "dia_mes":
+            # El mismo día y mes en cualquier fecha de la fuente, o la frase tal cual (la pregunta, las instrucciones)
+            m = DIA_MES.fullmatch(valor)
+            fin = f"-{_mes(m.group(2)):02d}-{int(m.group(1)):02d}"
+            ok = valor.lower() in fuente.lower() or any(f.endswith(fin) for f in fechas)
+        elif tipo == "hora":
+            m = HORA.match(valor)
+            ok = f"{int(m.group(1)):02d}:{m.group(2)}" in fuente or f"{int(m.group(1))}:{m.group(2)}" in fuente
+        else:
+            ok = _compacto(valor) in compacta
+        if not ok:
+            malas.append(valor)
+    return malas
+
+
 def totales_omitidos(texto: str, resultados: list[Any]) -> list[int]:
     """Los `total` de resultados recortados (total > lo mostrado) que la respuesta no dice. INV-72: no en el análisis de
     ventas, cuyas `conclusiones` cubren todas las filas y cuya tabla en el chat ya dice cuántas hay (inv82-b-05: pedir

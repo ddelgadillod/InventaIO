@@ -44,7 +44,8 @@ def _es_codigo(ruta: str) -> bool:
 
 
 def _es_conocimiento(ruta: str) -> bool:
-    return ruta.endswith(".py") or ruta.endswith("/corpus.json")
+    # INV-72: los vectores de la búsqueda híbrida también son conocimiento: si cambian, es otra versión
+    return ruta.endswith(".py") or ruta.endswith("/corpus.json") or ruta.endswith("/vectores.json")
 
 
 def huella_codigo(commit: str | None = None, raiz: Path = RAIZ, carpetas: tuple[str, ...] = CODIGO_AGENTE,
