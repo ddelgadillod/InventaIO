@@ -155,6 +155,7 @@ def test_las_metricas_se_suman_al_run_del_arnes(tmp_path):
 def test_la_validacion_del_juez(tmp_path):
     """Sección 6.3: la muestra reparte los juicios entre los sistemas, la plantilla no lleva el veredicto del juez y la
     kappa sale de las marcas de la persona."""
+    pytest.importorskip("openpyxl")                  # solo en el equipo local: el CI no instala openpyxl
     archivos = []
     for sistema in ("bm25", "hibrida"):
         carpeta = tmp_path / sistema
@@ -200,6 +201,8 @@ def test_calificar_de_punta_a_punta(tmp_path, monkeypatch):
 
     monkeypatch.setattr(rj, "JuezOllama", Juez)
     monkeypatch.setattr(rj, "registrar", lambda *a: "run-1")
+    import evaluacion.registro_mlflow as registro            # el CI no instala mlflow: el cliente también es falso
+    monkeypatch.setattr(registro, "ClienteMlflow", lambda uri: None)
     assert rj.main(["calificar", str(ruta), "--embeddings", "simulado", "--salida", str(tmp_path), "--mlflow"]) == 0
     carpeta = next(tmp_path.glob("*_juez_prueba"))
     filas = [json.loads(x) for x in (carpeta / "veredictos.jsonl").read_text(encoding="utf-8").splitlines()]
