@@ -444,6 +444,23 @@ Además se corrigió un error de la evaluación: el primer caso de cada conjunto
 - **`guia-holdout-2` (criterio 1):** 15 preguntas que escribe el usuario sin mirar la guía. Se congelan y se miden una sola vez con el sistema que elija la regla: con el reordenamiento si entra, con el BM25 si no.
 - **Si el reordenamiento entra:** la regresión de Vera con la mejora encendida (`guia`, `abstencion`, `v1` 61 × 3, `inv82` e `inv82-b`) decide el punto 6 y el criterio 4.
 
+## Enmienda 3: quién redacta `guia-holdout-2` (2-dic-2026)
+
+Antes de medir, el usuario decidió cambiar cómo se escriben las 15 preguntas del criterio 1.
+
+- **Lo que decía la enmienda 2:** las escribe el usuario sin mirar la guía.
+- **Lo que se hizo:**
+  - El agente redactó 15 preguntas y lo que debe hacer Vera en cada una, sin correr la búsqueda sobre ellas.
+  - Los temas son secciones de la guía que no repiten ninguna pregunta ya usada.
+  - El usuario reescribió las 15 con sus palabras y validó lo esperado.
+  - Es el mismo proceso del primer holdout.
+- **Por qué:** la aplicación tiene muchas pantallas y herramientas, y el agente sabe mejor qué responde cada sección. El usuario aporta la forma de preguntar, que es lo que mide el criterio.
+- **Lo que no cambia:**
+  - La meta: hit@3 ≥ 0,8.
+  - Una sola medición, con el sistema que elija la regla de la tercera ronda.
+  - El conjunto se congela con su huella antes de medir (`nlp_agent/evaluacion/conjuntos/guia-holdout-2/LEEME.md`).
+- **Ajuste antes de congelar:** la pregunta 14 quedó más amplia en la versión del usuario («algo que no sabes»). Por eso su sección esperada suma la 17.4, la de la frase fija, a la 17.3.
+
 ## Referencias
 
 - Cormack, G. V., Clarke, C. L. A. y Büttcher, S. (2009). Reciprocal rank fusion outperforms Condorcet and individual rank learning methods. *SIGIR 2009*.
