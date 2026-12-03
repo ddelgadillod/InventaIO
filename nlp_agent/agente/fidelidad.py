@@ -145,6 +145,10 @@ MES_ANIO = re.compile(r"(?<!\d de )\b" + _MES + r" (?:de|del) (\d{4})\b", re.I)
 # Las herramientas escriben el mes abreviado: «2 ene a 16 ene 2025», «dic 2024» (falsos positivos del 2-dic)
 ABREVIADOS = {m[:3]: n for m, n in MESES_NUMERO.items()} | {"set": 9}
 FECHA_CORTA = re.compile(r"\b(?:(\d{1,2}) )?(" + "|".join(ABREVIADOS) + r")\.? (?:de )?(\d{4})\b", re.I)
+# Sin año y la hora del día (2-dic): en el saludo, Vera escribía «Hoy, 15 de octubre, … a las 10:00 AM» sin consultar
+# nada, y el verificador no lo veía
+DIA_MES = re.compile(r"\b(\d{1,2}) de " + _MES + r"\b(?!,? (?:de|del) \d{4})", re.I)
+HORA = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)(?:\s?(?:[ap]\.?\s?m\.?)(?!\w))?", re.I)
 
 
 def _compacto(texto: str) -> str:
@@ -188,6 +192,10 @@ def entidades(texto: str) -> list[tuple[str, str]]:
         salida.append(("fecha", m.group(0)))
     for m in MES_ANIO.finditer(texto):
         salida.append(("fecha", m.group(0)))
+    for m in DIA_MES.finditer(texto):
+        salida.append(("dia_mes", m.group(0)))
+    for m in HORA.finditer(texto):
+        salida.append(("hora", m.group(0)))
     return salida
 
 
@@ -206,6 +214,14 @@ def entidades_no_respaldadas(texto: str, contexto: str, resultados: list[Any]) -
                 # «diciembre de 2025» cuando la herramienta trae el periodo «diciembre» y el año 2025 por separado
                 mes, anio = m.group(1).lower(), m.group(2)
                 ok = anio in palabras_fuente and (mes in palabras_fuente or mes[:3] in palabras_fuente)
+        elif tipo == "dia_mes":
+            # El mismo día y mes en cualquier fecha de la fuente, o la frase tal cual (la pregunta, las instrucciones)
+            m = DIA_MES.fullmatch(valor)
+            fin = f"-{_mes(m.group(2)):02d}-{int(m.group(1)):02d}"
+            ok = valor.lower() in fuente.lower() or any(f.endswith(fin) for f in fechas)
+        elif tipo == "hora":
+            m = HORA.match(valor)
+            ok = f"{int(m.group(1)):02d}:{m.group(2)}" in fuente or f"{int(m.group(1))}:{m.group(2)}" in fuente
         else:
             ok = _compacto(valor) in compacta
         if not ok:

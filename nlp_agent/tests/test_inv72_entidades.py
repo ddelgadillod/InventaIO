@@ -45,3 +45,16 @@ def test_mes_y_anio_por_separado():
     res = [{"consulta": {"periodo": "diciembre"}, "filas": [{"año": 2024}, {"año": 2025}]}]
     assert entidades_no_respaldadas("Del periodo de diciembre de 2024 a diciembre de 2025.", "", res) == []
     assert entidades_no_respaldadas("Y en marzo de 2025 también.", "", res) == ["marzo de 2025"]
+
+
+def test_dia_sin_anio_y_hora_inventados_en_un_saludo():
+    """v1-46 (2-dic): «Hoy, 15 de octubre, … a las 10:00 AM» sin consultar nada."""
+    texto = "Buen día, gerente. Hoy, 15 de octubre, el inventario está actualizado a las 10:00 AM."
+    assert entidades_no_respaldadas(texto, "Hola Inventaio, como va todo el dia de hoy?", []) == ["15 de octubre", "10:00 AM."]
+
+
+def test_dia_sin_anio_y_hora_respaldados():
+    assert entidades_no_respaldadas("Del 1 de enero al 15 de marzo de 2025.", "", [{"desde": "2025-01-01", "hasta": "2025-03-15"}]) == []
+    assert entidades_no_respaldadas("¿El 5 de mayo?", "¿Qué pasó el 5 de mayo?", []) == []
+    assert entidades_no_respaldadas("Se cargó a las 08:30 a. m.", "", [{"ts": "2025-12-31T08:30:00"}]) == []
+    assert entidades("Los pedidos son los días 2 y 16 de cada mes; la proporción es 3:1.") == []
