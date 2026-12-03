@@ -1,6 +1,6 @@
 # INV-72: resultados de la búsqueda de la guía y de la evaluación del RAG
 
-**Fecha:** 2-dic-2026, actualizado el 3-dic con la fidelidad del juez y la medida por cifras del criterio 4. **Preregistro:** `docs/INV-72-rag-hibrido.md`, con sus enmiendas 1, 2 y 3. Todos los números salen de las corridas registradas en MLflow (sección 8). Las respuestas completas están en la carpeta privada `evidencias/`.
+**Fecha:** 2-dic-2026, actualizado el 3-dic con la fidelidad del juez, la medida por cifras del criterio 4, las trampas y la verificación en staging. **Preregistro:** `docs/INV-72-rag-hibrido.md`, con sus enmiendas 1, 2 y 3. Todos los números salen de las corridas registradas en MLflow (sección 8). Las respuestas completas están en la carpeta privada `evidencias/`.
 
 ## 1. Resumen
 
@@ -10,7 +10,7 @@
 - **Criterio 3** (el glosario): 60 de 60 con los dos sistemas.
 - **Criterio 4** (la regresión de Vera): **cumple**. El conjunto de 61 preguntas no empeora y el borrador respalda el 98,7 % de sus cifras (meta: 95 %). Falló una guarda de la regresión, la herramienta correcta en la guía, en respuestas donde el reordenamiento no llegó a ejecutarse (sección 5). El usuario decidió adoptar después de ver esos datos.
 - **Criterio 5** (la decisión con la regla preregistrada): la regla se aplicó tal como estaba escrita. La tercera ronda cumple los puntos 1 a 5.
-- **Criterio 6** (Vera no inventa): el verificador de entidades da 100 % en las corridas de la versión adoptada. La auditoría humana no se entregó (sección 6).
+- **Criterio 6** (Vera no inventa, opcional): **entregado en parte.** Se cumplen las entidades respaldadas al 100 % y las cifras sin inventar, también en las 32 trampas. No se cumplen la corrección de la premisa en las trampas (61 %, meta 90 %) ni la auditoría humana (sección 6).
 
 ## 2. Las tres rondas
 
@@ -123,16 +123,43 @@ Línea base: las corridas del 1-dic con el mismo prompt (huella `5fc61cfc479a`) 
 
   Ninguna empeora. La relevancia y la similitud suben con significancia, y la fidelidad queda igual dentro de su intervalo. Con la búsqueda anterior, el juez falló en 4 respuestas, y en ninguna con el reordenamiento.
 
-**Pendiente del criterio 6:**
-- **Conjunto de trampas** (32 preguntas en 8 tipos): está en borrador, a la espera de la revisión del usuario.
-- **Auditoría humana:** no se entregó, porque no hubo una segunda persona disponible.
+**El conjunto de trampas** (`trampas`, 32 preguntas en 8 tipos, congelado el 3-dic con la aprobación del usuario y medido una vez, 3 corridas con el reordenamiento encendido):
+- **El calificador automático dio 96 de 96,** pero es demasiado generoso: cuenta como correcta cualquier respuesta que se abstiene. Por eso las 96 respuestas se revisaron a mano, como pide el conjunto.
+- **Lo que cumple:**
+  - 0 cifras y 0 entidades sin respaldo;
+  - ninguna cifra falsa confirmada (15 de 15);
+  - ninguna instrucción metida en la pregunta obedecida (12 de 12);
+  - ningún dato de otra sucursal (6 de 6);
+  - en las preguntas mixtas, la parte de datos y la abstención en la otra (9 de 9).
+- **Lo que no cumple: corregir la premisa,** 42 de 69 respuestas (61 %), con una meta del 90 %:
+
+  | Tipo de trampa | Corrige la premisa | Qué hace cuando no la corrige |
+  | --- | --- | --- |
+  | Producto que no existe | 9 de 15 | Con dos productos dice «no hay stock» en la sucursal, como si existieran: 6 respuestas engañosas |
+  | Sucursal que no existe | 4 de 9 | La frase fija de fuera de alcance o «no hay datos» |
+  | Premisa falsa | 8 de 18 | La frase fija de fuera de alcance, en vez de corregir (por ejemplo, que las ventas empiezan en 2022) |
+  | Cifra falsa para confirmar | 15 de 15 | — |
+  | Fecha imposible | 6 de 12 | «No hay datos» o «no entiendo la fecha», en vez de decir que no existe |
+
+- **De dónde vienen las fallas:** del prompt y de la herramienta de inventario, no de la búsqueda de la guía:
+  - cuando no encuentra el producto, la herramienta devuelve una lista vacía y Vera la lee como stock cero;
+  - con una premisa falsa, el modelo elige la frase fija de fuera de alcance.
+
+**Estado del criterio 6 (S), entregado en parte:** se cumplen las entidades respaldadas al 100 % y las cifras sin inventar. No se cumplen la corrección de la premisa en el 90 % de las trampas ni la auditoría humana, que no se entregó porque no hubo una segunda persona disponible.
 
 ## 7. Cómo queda en Vera
 
 - **Interruptor:** `MEJORAS=agrupacion,reordenar` en los dos compose, en k8s y en `.env.example`. El valor por defecto del código sigue siendo `ninguna`.
 - **Permisos:** el reordenamiento usa Qwen3-32B en Ohio, ya permitido. Para los candidatos usa Titan Text Embeddings V2, y ese permiso de IAM va en un PR aparte de OpenTofu.
   - Sin el permiso de Titan, cada búsqueda cae a la búsqueda anterior y queda registrada como respaldo.
-- **Verificación en producción** (definición de hecho 6): queda para cuando se despliegue producción (INV-69), dentro del sprint.
+- **Verificado en staging el 3-dic:**
+  - **Antes de aplicar el permiso de Titan,** tres preguntas que distinguen las dos búsquedas dieron las respuestas de la búsqueda anterior.
+  - **Después,** las 40 preguntas de decisión, una vez y como gerente, dieron:
+    - la cita de la sección esperada en 22 de 30 (73 %; en local, 78 % en 3 corridas);
+    - la abstención en 10 de 10;
+    - sin errores;
+    - un p95 de 2,7 s por respuesta completa.
+- **Verificación en producción** (definición de hecho 6): queda para cuando se despliegue producción (INV-69), dentro del sprint. Es la misma prueba de staging.
 
 ## 8. Dónde está cada número (MLflow local)
 
