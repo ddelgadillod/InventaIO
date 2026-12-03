@@ -1,6 +1,14 @@
 # guia-rag-dev-3: el conjunto de decisión de la tercera ronda (INV-72, enmienda 2)
 
-**Estado:** borrador del 1-dic-2026. Lo revisa el usuario antes de congelarlo. Hasta entonces no se mide: ninguna búsqueda se corre sobre estas preguntas.
+**Estado:** congelado el 2-dic-2026, antes de la primera medición.
+
+| | |
+| --- | --- |
+| Preguntas | 40 (30 con respuesta, 10 sin respuesta) |
+| sha256 del archivo | `73757057b67a1735ae0e9d0df6ed62cb66c181dd5bc8f2ca734c797a6b27518d` |
+| Revisión del usuario | Aprobado sin cambios |
+
+Antes de congelarlo no se corrió ninguna búsqueda sobre estas preguntas.
 
 **Para qué sirve:** decide si el reordenamiento con Qwen (tercera ronda) entra en Vera. Es el criterio 5 de INV-72, con la regla de `docs/INV-72-rag-hibrido.md` (sección 7) y la enmienda 2. No se usa para ajustar nada. Las rondas anteriores (`guia-rag-dev` y `guia-rag-dev-2`) pasaron a desarrollo.
 

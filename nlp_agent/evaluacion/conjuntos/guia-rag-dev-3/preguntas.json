@@ -1,7 +1,7 @@
 {
  "version": "guia-rag-dev-3",
  "fecha_datos": "2025-12-31",
- "estado": "borrador del 1-dic-2026: lo revisa el usuario antes de congelar; no se mide hasta congelarlo (docs/INV-72-rag-hibrido.md, enmienda 2)",
+ "estado": "congelado el 2-dic-2026, antes de medir: el usuario lo aprobó sin cambios; decide la tercera ronda (docs/INV-72-rag-hibrido.md, enmienda 2)",
  "descripcion": "Conjunto de decisión de la tercera ronda, el reordenamiento con Qwen (INV-72, criterio 5, enmienda 2): 30 preguntas de uso en lenguaje natural con su sección y su respuesta de referencia, y 10 sin respuesta. Escritas por el agente sin correr búsquedas sobre ellas y revisadas por el usuario. No se usa para calibrar.",
  "preguntas": [
   {
