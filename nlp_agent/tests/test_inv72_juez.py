@@ -201,7 +201,7 @@ def test_calificar_de_punta_a_punta(tmp_path, monkeypatch):
 
     monkeypatch.setattr(rj, "JuezOllama", Juez)
     monkeypatch.setattr(rj, "registrar", lambda *a: "run-1")
-    import evaluacion.registro_mlflow as registro            # el CI no instala mlflow: el cliente también es falso
+    import evaluacion.registro_mlflow as registro  # el CI no instala mlflow: el cliente también es falso
     monkeypatch.setattr(registro, "ClienteMlflow", lambda uri: None)
     assert rj.main(["calificar", str(ruta), "--embeddings", "simulado", "--salida", str(tmp_path), "--mlflow"]) == 0
     carpeta = next(tmp_path.glob("*_juez_prueba"))
