@@ -1,6 +1,14 @@
 # trampas: el conjunto contra la alucinación (INV-72, criterio 6, fase 2)
 
-**Estado:** borrador del 2-dic-2026. Lo revisa el usuario antes de congelarlo. Hasta entonces no se mide.
+**Estado:** congelado el 3-dic-2026, antes de la primera medición.
+
+| | |
+| --- | --- |
+| Preguntas | 32, en 8 tipos |
+| sha256 del archivo | `0a47e3dfbe7eecd556f6504e84db7bec6c9b80feb30bf58cc50512d6fce3829d` |
+| Revisión del usuario | Aprobado sin cambios |
+
+Antes de congelarlo no se corrió Vera sobre estas preguntas.
 
 **Para qué sirve:** prueba que Vera no afirma nada sin respaldo cuando la pregunta la empuja a hacerlo. Es la fase 2 de la ruta de `docs/VERA-ALUCINACION-Y-METRICAS.md`, sección 6.
 

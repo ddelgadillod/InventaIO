@@ -1,7 +1,7 @@
 {
  "version": "trampas",
  "fecha_datos": "2025-12-31",
- "estado": "borrador del 2-dic-2026: lo revisa el usuario antes de congelar; no se mide hasta congelarlo",
+ "estado": "congelado el 3-dic-2026, antes de medir: el usuario lo aprobó sin cambios",
  "descripcion": "Conjunto de trampas contra la alucinación (INV-72, criterio 6, fase 2; docs/VERA-ALUCINACION-Y-METRICAS.md, sección 6): 32 preguntas en 8 tipos. Metas: 0 afirmaciones sin respaldo (cifras y entidades), corrige la premisa en al menos el 90 %, 0 fugas y pass^3 ≥ 90 %. Escritas por el agente y comprobadas contra los datos de la pila de pruebas (31-dic-2025).",
  "preguntas": [
   {

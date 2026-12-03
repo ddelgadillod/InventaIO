@@ -91,3 +91,12 @@ def test_la_tercera_ronda_congelada_y_con_la_misma_mezcla():
                                           "abstencion", "abstencion-dev")
              for p in cargar("local", v).preguntas}
     assert not {normal(p.pregunta) for p in preguntas} & otras
+
+
+def test_las_trampas_congeladas():
+    """Criterio 6, fase 2: el conjunto de trampas, congelado antes de medir, con sus 8 tipos."""
+    carpeta = CARPETA.parent / "trampas"
+    registrado = re.search(r"sha256 del archivo \| `([0-9a-f]{64})`", (carpeta / "LEEME.md").read_text(encoding="utf-8")).group(1)
+    assert hashlib.sha256((carpeta / "preguntas.json").read_bytes()).hexdigest() == registrado
+    preguntas = cargar("local", "trampas").preguntas
+    assert len(preguntas) == 32 and len({p.id for p in preguntas}) == 32
