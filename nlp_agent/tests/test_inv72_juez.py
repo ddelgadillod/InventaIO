@@ -107,6 +107,26 @@ def test_leer_los_resultados_del_arnes(tmp_path):
     assert len(rj.huella_prompts()) == 12
 
 
+
+def test_leer_usa_el_conjunto_del_archivo(tmp_path):
+    """Tercera ronda: las respuestas de guia-rag-dev-3 no se descartan por suponer guia-rag-dev."""
+    ruta = tmp_path / "r.jsonl"
+    ruta.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in [
+        {"meta": True, "entorno": "prueba", "conjunto": "guia-rag-dev-3 (real, 40 preguntas)"},
+        {"id": "rd3-01", "corrida": 1, "texto": "No.", "resultados": [], "calificacion": {}},
+        {"id": "rd3-31", "corrida": 1, "texto": "No tengo esa información.", "resultados": [], "calificacion": {}},
+    ]), encoding="utf-8")
+    _, respuestas = rj.leer(ruta)
+    assert [r.id for r in respuestas] == ["rd3-01", "rd3-31"] and respuestas[0].referencia and respuestas[1].sin_respuesta
+
+
+def test_calificar_sin_respuestas_es_un_error(tmp_path):
+    ruta = tmp_path / "r.jsonl"
+    ruta.write_text('{"meta": true, "conjunto": "guia-rag-dev-3 (real, 40 preguntas)"}\n{"id": "otra", "texto": "x"}\n',
+                    encoding="utf-8")
+    with pytest.raises(SystemExit, match="ninguna respuesta"):
+        rj.main(["calificar", str(ruta), "--embeddings", "simulado", "--salida", str(tmp_path)])
+
 def test_las_metricas_se_suman_al_run_del_arnes(tmp_path):
     ruta = tmp_path / "r.jsonl"
     ruta.write_text('{"meta": true, "conjunto": "guia-rag-dev (real, 40 preguntas)"}\n', encoding="utf-8")

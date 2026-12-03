@@ -209,11 +209,14 @@ def contextos_de(resultados: list | None) -> list[Contexto]:
     return salida
 
 
-def leer(ruta: Path, conjunto: str = "guia-rag-dev") -> tuple[dict, list[Respuesta]]:
+def leer(ruta: Path, conjunto: str | None = None) -> tuple[dict, list[Respuesta]]:
+    """Las respuestas del arnés con su pregunta. El conjunto sale de la meta del archivo (guia-rag-dev-3 en la tercera
+    ronda); antes se suponía guia-rag-dev y las respuestas de otro conjunto se descartaban sin aviso."""
     from evaluacion.conjunto import cargar
-    preguntas = {p.id: p for p in cargar("local", conjunto).preguntas}
     lineas = [json.loads(x) for x in ruta.read_text(encoding="utf-8").splitlines() if x.strip()]
     meta = lineas[0] if lineas and lineas[0].get("meta") else {}
+    conjunto = conjunto or (meta.get("conjunto") or "guia-rag-dev").split(" ")[0]
+    preguntas = {p.id: p for p in cargar("local", conjunto).preguntas}
     salida = []
     for x in lineas[1 if meta else 0:]:
         p = preguntas.get(x.get("id"))
@@ -476,6 +479,8 @@ def main(argv: list[str] | None = None) -> int:
     embeddings = Simulado() if args.embeddings == "simulado" else Titan(args.region, espera_s=10.0)
     juez = JuezOllama(args.juez, cache=args.cache, max_tokens=args.max_tokens)
     meta, respuestas = leer(args.resultados)
+    if not respuestas:
+        sys.exit(f"{args.resultados}: ninguna respuesta corresponde a una pregunta de {meta.get('conjunto')}")
     inicio = time.perf_counter()
     filas = asyncio.run(calificar(respuestas, juez, embeddings,
                                   lambda n, t: print(f"\r{n}/{t} respuestas", end="", flush=True)))
