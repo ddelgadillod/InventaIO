@@ -56,6 +56,12 @@ variable "modelo_bedrock" {
   default     = "qwen.qwen3-32b-v1:0"
 }
 
+variable "modelo_embeddings" {
+  description = "Modelo de embeddings de Bedrock para la búsqueda de la guía en Vera (INV-72, docs/INV-72-rag-hibrido.md)"
+  type        = string
+  default     = "amazon.titan-embed-text-v2:0"
+}
+
 variable "repositorio" {
   description = "El repositorio público que clona el primer arranque"
   type        = string
