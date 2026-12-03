@@ -252,7 +252,7 @@ def precision_promedio(sirve: list[bool]) -> float:
     return total / sum(sirve)
 
 
-async def calificar_respuesta(r: Respuesta, juez, embeddings) -> dict:
+async def calificar_respuesta(r: Respuesta, juez, embeddings, solo_reglas: bool = False) -> dict:
     from agente.fidelidad import _sin_informacion
     from conocimiento.embeddings import coseno
     cita = CITA.search(r.texto)
@@ -265,6 +265,8 @@ async def calificar_respuesta(r: Respuesta, juez, embeddings) -> dict:
         m["falsa_abstencion"] = int(_sin_informacion(r.texto))
         m["cita_esperada"] = int(bool(cita) and cita.group(1) in r.secciones_esperadas)
     contexto = "\n\n".join(f"[{n}] {c.texto}" for n, c in enumerate(r.contextos, 1)) or "(sin contexto)"
+    if solo_reglas:                     # sin modelo: la abstención, la cita y la latencia (decisión del 2-dic)
+        return m
 
     afirmaciones = (await juez.json("extraer", EXTRAER.format(pregunta=r.pregunta, respuesta=cuerpo)))["afirmaciones"] if cuerpo else []
     m["afirmaciones"] = afirmaciones
@@ -341,11 +343,11 @@ def por_pregunta(filas: list[dict], nombre: str) -> dict[str, float]:
     return {i: sum(v) / len(v) for i, v in grupos.items()}
 
 
-async def calificar(respuestas: list[Respuesta], juez, embeddings, progreso=None) -> list[dict]:
+async def calificar(respuestas: list[Respuesta], juez, embeddings, progreso=None, solo_reglas: bool = False) -> list[dict]:
     filas = []
     for n, r in enumerate(respuestas, 1):
         try:
-            filas.append(await calificar_respuesta(r, juez, embeddings))
+            filas.append(await calificar_respuesta(r, juez, embeddings, solo_reglas))
         except Exception as e:  # noqa: BLE001 — una respuesta del juez cortada o inválida no detiene la corrida
             filas.append({"id": r.id, "corrida": r.corrida, "sin_respuesta": r.sin_respuesta, "error_juez": type(e).__name__})
         if progreso:
@@ -454,6 +456,9 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--max-tokens", type=int, default=MAX_TOKENS_JUEZ,
                    help="tope de tokens por respuesta del juez; 2048 para retomar las que quedaron truncadas")
     a.add_argument("--embeddings", choices=["titan", "simulado"], default="titan")
+    a.add_argument("--solo-reglas", action="store_true",
+                   help="solo las métricas sin modelo (abstención, cita y latencia del punto 5), en segundos: el juez sin "
+                        "validar no decide la fidelidad (decisión del usuario, 2-dic)")
     a.add_argument("--region", default="us-east-2")
     a.add_argument("--mlflow", action="store_true")
     a.add_argument("--tracking-uri", default=os.environ.get("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000"))
@@ -483,14 +488,14 @@ def main(argv: list[str] | None = None) -> int:
         sys.exit(f"{args.resultados}: ninguna respuesta corresponde a una pregunta de {meta.get('conjunto')}")
     inicio = time.perf_counter()
     filas = asyncio.run(calificar(respuestas, juez, embeddings,
-                                  lambda n, t: print(f"\r{n}/{t} respuestas", end="", flush=True)))
+                                  lambda n, t: print(f"\r{n}/{t} respuestas", end="", flush=True), args.solo_reglas))
     print()
     r = resumen(filas)
     r.update({"rag_juez_errores": sum(1 for f in filas if f.get("error_juez")),
               "rag_juez_llamadas": juez.llamadas, "rag_juez_desde_cache": juez.desde_cache,
               "rag_juez_minutos": round((time.perf_counter() - inicio) / 60, 2), "rag_juez_costo_usd": 0.0})
     entorno = meta.get("entorno", args.resultados.parent.name)
-    carpeta = args.salida / f"{dt.date.today().isoformat()}_juez_{entorno}"
+    carpeta = args.salida / f"{dt.date.today().isoformat()}_{'reglas' if args.solo_reglas else 'juez'}_{entorno}"
     carpeta.mkdir(parents=True, exist_ok=True)
     veredictos = carpeta / "veredictos.jsonl"
     veredictos.write_text("".join(json.dumps(f, ensure_ascii=False) + "\n" for f in filas), encoding="utf-8")

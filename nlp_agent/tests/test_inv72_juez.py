@@ -218,3 +218,16 @@ async def test_una_respuesta_que_falla_no_detiene_la_corrida():
     filas = await rj.calificar([buena, _respuesta("Sí.", corrida=2)], Roto(), Simulado())
     assert [f.get("error_juez") for f in filas] == ["TimeoutError", "TimeoutError"]
     assert rj.resumen(filas) == {} or "rag_fidelidad" not in rj.resumen(filas)
+
+
+
+async def test_solo_reglas_no_llama_al_juez():
+    """Sin juez validado (2-dic): la abstención, la cita y la latencia salen sin modelo."""
+    juez = rj.JuezOllama(url="http://127.0.0.1:9")      # un puerto sin servidor: no debe llamarlo
+    con = rj.Respuesta("rd3-01", 1, "p", "No, se guarda cifrada.\nFuente: Guía de uso, sección 10.2.", [], False, "ref", ["10.2"],
+                       None, 1200.0, 0.002)
+    sin = rj.Respuesta("rd3-31", 1, "p", "No tengo esa información.", [], True, None, [], None, 900.0, 0.002)
+    filas = await rj.calificar([con, sin], juez, None, solo_reglas=True)
+    assert juez.llamadas == 0 and not any(f.get("error_juez") for f in filas)
+    assert filas[0]["cita_esperada"] == 1 and filas[1]["abstencion"] == 1 and "afirmaciones" not in filas[0]
+    assert rj.resumen(filas)["rag_ms_p95"] == 1200.0
