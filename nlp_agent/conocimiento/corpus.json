@@ -1,6 +1,6 @@
 {
  "fuente": "docs/GLOSARIO.md y docs/GUIA-USO.md",
- "huella": "964d43342003",
+ "huella": "54518fb210b2",
  "fragmentos": [
   {
    "id": "foto_de_inventario",
@@ -1015,6 +1015,36 @@
    "fuente": "Guía de uso · Parte II · 12.10 Pantallas pequeñas y accesibilidad (2026-11-18)",
    "tambien": "Celular, teléfono, móvil, tableta, pantalla pequeña, accesibilidad, teclado, lector de pantalla, abrir menú, usar desde el celular",
    "texto": "En el celular y en pantallas pequeñas. La aplicación se adapta al ancho de la pantalla:\n- el menú lateral se oculta tras el botón «Abrir menú»;\n- las tarjetas pasan a una columna;\n- Inventario se muestra en tarjetas.\n\nPara todas las personas.\n- El estado nunca depende solo del color: lleva texto y símbolo.\n- Se puede usar con el teclado. El primer Tab ofrece «Saltar al contenido».\n- Los lectores de pantalla reciben las etiquetas y los errores."
+  },
+  {
+   "id": "guia_instalar_inventai_o_como_aplicacion",
+   "titulo": "Instalar InventAI/o como aplicación",
+   "parte": "Guía de uso",
+   "seccion": "Parte II · 12.11 Instalar la aplicación y usarla sin conexión",
+   "fecha": "2026-12-03",
+   "fuente": "Guía de uso · Parte II · 12.11 Instalar la aplicación y usarla sin conexión (2026-12-03)",
+   "tambien": "Instalar, descargar la aplicación, app, aplicación en el celular, ícono, acceso directo, pantalla de inicio, agregar a inicio, PWA, Play Store, App Store, tienda de aplicaciones, desinstalar",
+   "texto": "InventAI/o se puede instalar en el celular, la tableta o el computador. Queda un ícono como el de cualquier aplicación y se abre en su propia ventana, sin la barra del navegador. No está en las tiendas de aplicaciones: se instala desde el navegador, con la dirección de siempre.\n\nCómo se instala:\n- Android, con Chrome: menú ⋮ → «Agregar a la pantalla principal» (en algunas versiones, «Instalar aplicación») → «Instalar».\n- iPhone o iPad, con Safari: botón Compartir → «Agregar a pantalla de inicio» → «Agregar». Si el botón Compartir no se ve, está en el menú «···». La primera vez, la aplicación instalada puede pedir entrar de nuevo.\n- Computador, con Chrome o Edge: el ícono de instalar al final de la barra de direcciones, o la opción de instalar del menú del navegador.\n\nInventAI/o no tiene un botón propio para instalarse: siempre se usa la opción del navegador. Se desinstala como cualquier otra aplicación."
+  },
+  {
+   "id": "guia_usar_inventai_o_sin_conexion",
+   "titulo": "Usar InventAI/o sin conexión",
+   "parte": "Guía de uso",
+   "seccion": "Parte II · 12.11 Instalar la aplicación y usarla sin conexión",
+   "fecha": "2026-12-03",
+   "fuente": "Guía de uso · Parte II · 12.11 Instalar la aplicación y usarla sin conexión (2026-12-03)",
+   "tambien": "Sin internet, sin conexión, sin señal, modo avión, offline, funciona sin internet, datos guardados, conexión lenta, requiere conexión, Vera necesita conexión, no carga sin internet",
+   "texto": "Sin internet, InventAI/o muestra lo que se guardó la última vez que se abrió con conexión en ese equipo. Sirve para consultar, no para ver datos nuevos.\n\nQué funciona sin conexión: el Dashboard y la pestaña «Por reglas» de Alertas, con los datos guardados.\n\nQué necesita conexión:\n- Inventario, Reportes, Predicciones y Recomendaciones: en el menú aparecen desactivadas, con «Requiere conexión»;\n- Vera: el botón queda desactivado, con «Vera necesita conexión»;\n- la pestaña «Con IA» de Alertas.\n\nEl aviso. Arriba aparece «Sin conexión · se muestran los datos guardados el …», con la fecha y la hora de esos datos. Si la red responde muy lento, el aviso dice «Conexión lenta» y también muestra lo guardado. Al volver la conexión, el aviso se va; para ver los datos al día, se vuelve a abrir la página.\n\nQué se guarda. Solo lo que la persona abrió con conexión, en ese equipo y con su cuenta, por 7 días. Si otra persona entra en el mismo equipo, no ve lo guardado de la primera. Al cerrar sesión se borra todo lo guardado.\n\nLa sesión. Si la sesión estaba abierta, la aplicación entra sin conexión con el perfil guardado. Para iniciar sesión sí hace falta conexión."
+  },
+  {
+   "id": "guia_aviso_de_version_nueva",
+   "titulo": "Aviso de versión nueva",
+   "parte": "Guía de uso",
+   "seccion": "Parte II · 12.11 Instalar la aplicación y usarla sin conexión",
+   "fecha": "2026-12-03",
+   "fuente": "Guía de uso · Parte II · 12.11 Instalar la aplicación y usarla sin conexión (2026-12-03)",
+   "tambien": "Versión nueva, hay una versión nueva, actualizar la aplicación, actualización, nueva versión, recargar, la aplicación cambió, qué versión tengo",
+   "texto": "Cuando se publica una versión nueva de InventAI/o, la aplicación abierta lo avisa con «Hay una versión nueva» y el botón «Actualizar». Al pulsarlo, la página se recarga con la versión nueva. Si no se pulsa, la versión nueva entra cuando se cierran todas las ventanas de InventAI/o y se vuelve a abrir. La versión en uso se ve en la barra superior."
   },
   {
    "id": "guia_que_se_le_puede_preguntar_a_vera",
