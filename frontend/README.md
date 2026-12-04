@@ -105,6 +105,24 @@ queda con la vieja. La imagen no tiene SSL ni dominio, que son de INV-34.
 `/api/chat/` va sin buffer ni gzip para el streaming de Vera
 (`nginx/chat-sse.conf`, de INV-36); no hay WebSocket.
 
+## Aplicación instalable (INV-70)
+
+La aplicación se instala desde el navegador y muestra el Dashboard y las Alertas por reglas sin conexión, con lo
+último que se vio. El diseño y las decisiones están en `docs/INV-70-requerimientos.md`.
+
+- **Archivos:**
+  - `src/sw.js`, el service worker;
+  - `src/utils/pwa.js`, la lista blanca, la clave por usuario y el borrado;
+  - `src/hooks/useConexion.js`;
+  - los avisos `AvisoConexion`, `AvisoActualizacion` y `RequiereConexion`;
+  - el manifiesto, en `vite.config.js`.
+- **Íconos:** `python scripts/iconos_pwa.py`, desde la raíz, los genera con fondo azul marino a partir de `public/logo/logo-512.png`.
+- **En desarrollo** (`npm run dev`) no hay service worker. Para probarlo hay que servir el build: `npm run build` y
+  `npx vite preview`, con el proxy a `localhost:8000`. En Chrome, el panel Application muestra el manifiesto, el
+  service worker y la caché `inventaio-datos-v1`. Con «Offline» en el panel Network se prueba sin conexión.
+- **Pruebas:** en jsdom no hay service worker. `src/test/setup.js` simula el registro, y `simularConexion(false)`
+  (`src/test/utils.jsx`) cambia `navigator.onLine`.
+
 ## Estructura
 
 | Carpeta | Qué hay |
