@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import Alertas from './Alertas'
-import { renderConUsuario, simularApi, textoSSE, USUARIOS } from '../test/utils'
+import { renderConUsuario, simularApi, simularConexion, textoSSE, USUARIOS } from '../test/utils'
 import ChatProvider from '../components/chat/ChatProvider'
 import useChatPanel from '../hooks/useChatPanel'
 import { FLUJO_ALERTAS } from '../test/vera'
@@ -356,5 +356,16 @@ describe('Preguntar a Vera desde una alerta (M7 de INV-35)', () => {
     renderConUsuario(<Alertas />)
     await screen.findByText('Página 1 de 3 · 120 alertas')
     expect(screen.queryByRole('button', { name: /^Preguntar a Vera/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('Alertas sin conexión (INV-70)', () => {
+  it('la pestaña «Con IA» avisa que necesita conexión y no consulta el pronóstico', async () => {
+    const api = simularApi(rutas())
+    simularConexion(false)
+    renderConUsuario(<Alertas />)
+    await userEvent.click(screen.getByRole('tab', { name: /Con IA/ }))
+    expect(screen.getByText('La pestaña «Con IA» necesita conexión')).toBeInTheDocument()
+    expect(api.llamadas.some(l => l.ruta === '/api/alertas/ml')).toBe(false)
   })
 })

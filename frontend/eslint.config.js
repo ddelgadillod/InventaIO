@@ -42,4 +42,6 @@ export default [
   },
   // La configuración de Vite y de ESLint corren en Node
   { files: ['vite.config.js', 'eslint.config.js'], languageOptions: { globals: { ...globals.node } } },
+  // INV-70: el service worker corre en su propio contexto (self, caches, skipWaiting)
+  { files: ['src/sw.js'], languageOptions: { globals: { ...globals.serviceworker } } },
 ]

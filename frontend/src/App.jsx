@@ -11,6 +11,10 @@ import useChatPanel from './hooks/useChatPanel'
 import useMedia from './hooks/useMedia'
 import useTitulo from './hooks/useTitulo'
 import BotonChat from './components/chat/BotonChat'
+import AvisoConexion from './components/AvisoConexion'
+import AvisoActualizacion from './components/AvisoActualizacion'
+import RequiereConexion from './components/RequiereConexion'
+import useConexion from './hooks/useConexion'
 import { KeyRound, LogOut, Menu, X } from 'lucide-react'
 import { Suspense, lazy, useState } from 'react'
 
@@ -88,6 +92,8 @@ function AppShellContenido() {
   const menuFueraDePantalla = !ancha && !sidebarOpen
   // Maximizada o en el celular, Vera tapa la página: lo de atrás no debe recibir el foco
   const { modal: chatTapa } = useChatPanel()
+  // INV-70: sin conexión solo funcionan las vistas marcadas `sinConexion` (rutas.js)
+  const { enLinea } = useConexion()
 
   // Menú y rutas salen de RUTAS (A2.9); el título de la pestaña, también (M6)
   const nav = rutasDelRol(user?.rol)
@@ -138,17 +144,23 @@ function AppShellContenido() {
         </div>
 
         <nav className="flex-1 px-3 mt-2 space-y-1">
-          {nav.map(({ path, label, icon: Icon }) => {
+          {nav.map(({ path, label, icon: Icon, sinConexion }) => {
             const active = location.pathname === path
+            const desactivado = !enLinea && !sinConexion
             return (
               <button
                 key={path}
+                disabled={desactivado}
                 onClick={() => { navigate(path); setSidebarOpen(false) }}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all
-                  ${active ? 'bg-white/10 text-white' : 'text-white/60 hover:text-white hover:bg-white/5'}`}
+                  ${desactivado ? 'text-white/30 cursor-not-allowed'
+                    : active ? 'bg-white/10 text-white' : 'text-white/60 hover:text-white hover:bg-white/5'}`}
               >
-                <Icon className="w-5 h-5" />
-                {label}
+                <Icon className="w-5 h-5 shrink-0" />
+                <span className="text-left">
+                  {label}
+                  {desactivado && <span className="block text-xs font-normal">Requiere conexión</span>}
+                </span>
               </button>
             )
           })}
@@ -204,14 +216,17 @@ function AppShellContenido() {
             <span className="text-xs text-slate-500" title="Versión de InventAI/o">{VERSION_TEXTO}</span>
           </div>
         </header>
+        <AvisoConexion />
 
         {/* Page content: pb-20 deja subir lo último (la paginación) por encima del botón de Vera */}
         <main id="contenido" tabIndex={-1} className="flex-1 overflow-y-auto pb-20 focus:outline-none">
           <Suspense fallback={<Cargando alto="h-full" />}>
             <Routes>
-              {RUTAS.map(({ path, roles, pagina: Pagina }) => (
+              {RUTAS.map(({ path, label, roles, pagina: Pagina, sinConexion }) => (
                 <Route key={path} path={path} element={
-                  <GuardaRol roles={roles} inicio={inicio}><Pagina /></GuardaRol>
+                  <GuardaRol roles={roles} inicio={inicio}>
+                    {enLinea || sinConexion ? <Pagina /> : <RequiereConexion modulo={label} />}
+                  </GuardaRol>
                 } />
               ))}
               <Route path="*" element={<Navigate to={inicio} replace />} />
@@ -229,6 +244,8 @@ function AppShellContenido() {
 export default function App() {
   return (
     <AuthProvider>
+      {/* INV-70: el aviso de versión nueva se ve también en el login */}
+      <AvisoActualizacion />
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/*" element={

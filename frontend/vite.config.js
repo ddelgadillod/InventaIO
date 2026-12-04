@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
 import { readFileSync } from 'node:fs'
 
 // INV-68 (U2): la versión que muestran la barra superior y el login sale de package.json (src/version.js)
@@ -11,8 +12,48 @@ const { version } = JSON.parse(readFileSync(new URL('./package.json', import.met
 // En producción, Nginx espera 135 s (nginx.conf)
 const PROXY_TIMEOUT_MS = 130_000
 
+// INV-70: la aplicación instalable. Decisiones del usuario del 3-dic: ícono con fondo azul marino #162d4a y barra
+// del sistema azul marino #1e3a5f, como el menú (docs/INV-70-requerimientos.md)
+const MANIFIESTO = {
+  id: '/',
+  name: 'InventAI/o',
+  short_name: 'InventAI/o',
+  description: 'Inventario, alertas y pronóstico de la red de sucursales',
+  lang: 'es-CO',
+  dir: 'ltr',
+  start_url: '/',
+  scope: '/',
+  display: 'standalone',
+  theme_color: '#1e3a5f',
+  background_color: '#162d4a',
+  icons: [
+    { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+}
+
+const pwa = VitePWA({
+  // src/sw.js propio, con Workbox: la caché por usuario y la marca de lo guardado no caben en generateSW
+  strategies: 'injectManifest',
+  srcDir: 'src',
+  filename: 'sw.js',
+  // La versión nueva espera a que la persona pulse «Actualizar» (AvisoActualizacion.jsx). El registro va en el
+  // bundle, no como script en línea, por la política de seguridad de contenido
+  registerType: 'prompt',
+  injectRegister: false,
+  manifest: MANIFIESTO,
+  // Los íconos ya entran por globPatterns: sin esto quedarían dos veces en la precaché
+  includeManifestIcons: false,
+  injectManifest: {
+    globPatterns: ['**/*.{js,css,html,woff2,svg,png,ico}'],
+    globIgnores: ['og-image.png', 'logo/logo-512.png'],
+  },
+  devOptions: { enabled: false },
+})
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), pwa],
   define: { __APP_VERSION__: JSON.stringify(version) },
   server: {
     port: 5173,

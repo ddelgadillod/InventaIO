@@ -7,6 +7,7 @@ import { useLocation } from 'react-router'
 import { useAuth } from '../../api/AuthContext'
 import { MAX_CARACTERES_MENSAJE, saludVera } from '../../api/chat'
 import { useConsulta } from '../../hooks/useConsulta'
+import useConexion from '../../hooks/useConexion'
 import { TURNOS_QUE_RECUERDA_EL_AGENTE, describirSalud, etapaDe, seRecortaLaConversacion } from '../../utils/chat'
 import { preguntasRapidas } from '../../utils/preguntasRapidas'
 
@@ -62,7 +63,9 @@ export default function PanelChat() {
   const pegado = useRef(true)
   // M3: cada vez que se abre, ¿Vera puede responder? Mientras se averigua, no se bloquea
   const salud = useConsulta(op => saludVera(op), [])
-  const noDisponible = salud.datos?.listo === false
+  // INV-70: sin conexión no se puede preguntar; si la red se cae con el panel abierto, se avisa
+  const { enLinea } = useConexion()
+  const noDisponible = !enLinea || salud.datos?.listo === false
 
   // Foco en el campo al abrir; al cerrar, de vuelta en el botón flotante
   useEffect(() => {
@@ -157,7 +160,13 @@ export default function PanelChat() {
           </button>
         </header>
 
-        {noDisponible && (
+        {!enLinea && (
+          <div role="alert" className="shrink-0 flex items-start gap-2 px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-sm text-amber-900">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <p><span className="font-semibold">Vera necesita conexión.</span> Puedes escribir tu pregunta y enviarla cuando vuelva la red.</p>
+          </div>
+        )}
+        {enLinea && noDisponible && (
           <div role="alert" className="shrink-0 flex items-start gap-2 px-4 py-2.5 bg-red-50 border-b border-red-200 text-sm text-red-800">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <div className="flex-1 min-w-0">

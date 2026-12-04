@@ -10,6 +10,9 @@
  *   clave     una petición nueva con la misma clave cancela la anterior
  */
 
+import { informarRespuesta } from '../hooks/useConexion'
+import { CABECERA_GUARDADO, borrarDatosGuardados } from '../utils/pwa'
+
 const BASE = '/api'
 
 // Más que los 120 s del Core API hacia ml_service, para recibir su 504 (G4)
@@ -101,6 +104,9 @@ async function apiFetch(path, opciones = {}) {
     signal?.removeEventListener('abort', alCancelar)
     if (clave && enCurso.get(clave) === controller) enCurso.delete(clave)
   }
+
+  // INV-70: la respuesta salió de lo guardado por el service worker (sin conexión o con la red lenta)
+  if (res.ok) informarRespuesta(res.headers?.get?.(CABECERA_GUARDADO))
 
   // Token vencido → se intenta renovar una vez
   if (res.status === 401) {
@@ -205,6 +211,8 @@ export async function logout() {
     })
   } catch { /* la sesión se cierra igual */ }
   clearTokens()
+  // INV-70: lo guardado para usar sin conexión no sobrevive a la sesión
+  await borrarDatosGuardados()
 }
 
 export function getProfile(op) {
