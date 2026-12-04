@@ -4,7 +4,7 @@ Fragmentos cortos de la guía del cliente para que Vera responda «¿cómo hago�
 - **Parte II**, «Guía del sistema», versión 1.1 del 8 de octubre de 2026;
 - **Parte III**, «Guía de Vera», versión 1.0 del 28 de octubre de 2026.
 
-Se tomaron solo los capítulos de uso y de cómo salen las cifras, revisados contra la aplicación del 18 de noviembre de 2026. Las secciones de ventas y de las preguntas de ventas a Vera se revisaron el 26 de noviembre de 2026, con la venta sin IVA (INV-82) y el análisis de ventas (INV-72).
+Se tomaron solo los capítulos de uso y de cómo salen las cifras, revisados contra la aplicación del 18 de noviembre de 2026. Las secciones de ventas y de las preguntas de ventas a Vera se revisaron el 26 de noviembre de 2026, con la venta sin IVA (INV-82) y el análisis de ventas (INV-72). La sección 12.11, «Instalar la aplicación y usarla sin conexión», es nueva: se escribió el 3 de diciembre de 2026 contra la aplicación instalable (INV-70) y todavía no está en la guía en PDF.
 
 **Reglas del corpus (criterio 6).**
 - Sin cifras del negocio: las cifras siempre salen de las herramientas.
@@ -736,6 +736,56 @@ Una pantalla siempre dice qué está pasando. Cuando algo tarda o falla, no qued
 - Los lectores de pantalla reciben las etiquetas y los errores.
 
 **También se dice.** Celular, teléfono, móvil, tableta, pantalla pequeña, accesibilidad, teclado, lector de pantalla, abrir menú, usar desde el celular.
+
+## Instalar InventAI/o como aplicación
+
+**Sección.** Parte II · 12.11 Instalar la aplicación y usarla sin conexión
+
+**Fecha.** 2026-12-03
+
+InventAI/o se puede instalar en el celular, la tableta o el computador. Queda un ícono como el de cualquier aplicación y se abre en su propia ventana, sin la barra del navegador. No está en las tiendas de aplicaciones: se instala desde el navegador, con la dirección de siempre.
+
+**Cómo se instala:**
+- **Android, con Chrome:** menú ⋮ → «Agregar a la pantalla principal» (en algunas versiones, «Instalar aplicación») → «Instalar».
+- **iPhone o iPad, con Safari:** botón Compartir → «Agregar a pantalla de inicio» → «Agregar». Si el botón Compartir no se ve, está en el menú «···». La primera vez, la aplicación instalada puede pedir entrar de nuevo.
+- **Computador, con Chrome o Edge:** el ícono de instalar al final de la barra de direcciones, o la opción de instalar del menú del navegador.
+
+InventAI/o no tiene un botón propio para instalarse: siempre se usa la opción del navegador. Se desinstala como cualquier otra aplicación.
+
+**También se dice.** Instalar, descargar la aplicación, app, aplicación en el celular, ícono, acceso directo, pantalla de inicio, agregar a inicio, PWA, Play Store, App Store, tienda de aplicaciones, desinstalar.
+
+## Usar InventAI/o sin conexión
+
+**Sección.** Parte II · 12.11 Instalar la aplicación y usarla sin conexión
+
+**Fecha.** 2026-12-03
+
+Sin internet, InventAI/o muestra lo que se guardó la última vez que se abrió con conexión en ese equipo. Sirve para consultar, no para ver datos nuevos.
+
+**Qué funciona sin conexión:** el Dashboard y la pestaña «Por reglas» de Alertas, con los datos guardados.
+
+**Qué necesita conexión:**
+- Inventario, Reportes, Predicciones y Recomendaciones: en el menú aparecen desactivadas, con «Requiere conexión»;
+- Vera: el botón queda desactivado, con «Vera necesita conexión»;
+- la pestaña «Con IA» de Alertas.
+
+**El aviso.** Arriba aparece «Sin conexión · se muestran los datos guardados el …», con la fecha y la hora de esos datos. Si la red responde muy lento, el aviso dice «Conexión lenta» y también muestra lo guardado. Al volver la conexión, el aviso se va; para ver los datos al día, se vuelve a abrir la página.
+
+**Qué se guarda.** Solo lo que la persona abrió con conexión, en ese equipo y con su cuenta, por 7 días. Si otra persona entra en el mismo equipo, no ve lo guardado de la primera. Al cerrar sesión se borra todo lo guardado.
+
+**La sesión.** Si la sesión estaba abierta, la aplicación entra sin conexión con el perfil guardado. Para iniciar sesión sí hace falta conexión.
+
+**También se dice.** Sin internet, sin conexión, sin señal, modo avión, offline, funciona sin internet, datos guardados, conexión lenta, requiere conexión, Vera necesita conexión, no carga sin internet.
+
+## Aviso de versión nueva
+
+**Sección.** Parte II · 12.11 Instalar la aplicación y usarla sin conexión
+
+**Fecha.** 2026-12-03
+
+Cuando se publica una versión nueva de InventAI/o, la aplicación abierta lo avisa con «Hay una versión nueva» y el botón «Actualizar». Al pulsarlo, la página se recarga con la versión nueva. Si no se pulsa, la versión nueva entra cuando se cierran todas las ventanas de InventAI/o y se vuelve a abrir. La versión en uso se ve en la barra superior.
+
+**También se dice.** Versión nueva, hay una versión nueva, actualizar la aplicación, actualización, nueva versión, recargar, la aplicación cambió, qué versión tengo.
 
 # Parte III · Guía de Vera
 

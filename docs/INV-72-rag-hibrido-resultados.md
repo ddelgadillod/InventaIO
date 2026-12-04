@@ -172,3 +172,41 @@ Línea base: las corridas del 1-dic con el mismo prompt (huella `5fc61cfc479a`) 
 | Regresión | experimentos de cada conjunto, runs de tipo comparación | guía `d7891bc0`, abstención `ad4e6e40`, 61 preguntas `42ffc445`, cifras `925a94c9` y `3292d38c` |
 
 **Costo en Bedrock de la tercera ronda:** unos US$1,4 (US$0,5 de Vera con las dos búsquedas y US$0,85 de la regresión; la recuperación, centavos).
+
+## 9. La sección 12.11 de la guía (3-dic, INV-70)
+
+La guía sumó tres fragmentos: instalar la aplicación, usarla sin conexión y el aviso de versión nueva. Con ellos, el corpus tiene 139 fragmentos. Los vectores de los 136 anteriores no cambiaron, porque Titan devuelve el mismo vector para el mismo texto.
+
+La recuperación se midió antes y después con los conjuntos de desarrollo y de aceptación. Los de prueba final no se tocaron.
+
+| Sistema | Conjunto | hit@3 | hit@1 | Abstención |
+| --- | --- | --- | --- | --- |
+| Reordenamiento | glosario | 1,000 = | 0,917 = | 0,875 = |
+| Reordenamiento | guia | 1,000 = | 0,771 → 0,800 | — |
+| Reordenamiento | guia-dev | 1,000 = | 0,800 = | — |
+| Reordenamiento | guia-rag-dev-3 | 1,000 = | 0,933 → 0,900 | 1,000 = |
+| Reordenamiento | abstencion | — | — | 0,944 → 1,000 |
+| Reordenamiento | abstencion-dev | — | — | 0,875 → 1,000 |
+| Híbrida | glosario | 1,000 = | 0,883 = | 1,000 = |
+| Híbrida | guia | 0,971 = | 0,714 = | — |
+| Híbrida | guia-dev | 1,000 = | 1,000 → 0,933 | — |
+| Híbrida | guia-rag-dev-3 | 0,833 = | 0,633 = | 1,000 = |
+| Híbrida | abstencion | — | — | 1,000 → 0,944 |
+| Híbrida | abstencion-dev | — | — | 1,000 = |
+
+- **hit@3 no cambió** en ningún sistema ni conjunto.
+- **Con el reordenamiento,** que es el que usa Vera, los cambios van en los dos sentidos. Ninguno se debe a que Qwen eligiera un fragmento nuevo: vienen de la variación de Qwen entre corridas o de los candidatos nuevos en la lista que recibe.
+- **La híbrida,** que solo actúa si Qwen falla, deja de abstenerse en una pregunta: «¿Cómo conecto InventAI/o con el programa de contabilidad?».
+  - El fragmento de sin conexión sube el coseno máximo de 0,32 a 0,62 y abre el filtro, aunque los fragmentos que muestra no son los nuevos.
+  - El reordenamiento sí se abstiene.
+- **Diez preguntas nuevas sobre la sección,** exploratorias y no congeladas, más tres vecinas sin respuesta:
+
+  | Sistema | La sección 12.11 sale primera | Se abstiene en las vecinas |
+  | --- | --- | --- |
+  | Reordenamiento | 10 de 10 | 3 de 3 |
+  | Híbrida | 9 de 10 | 2 de 3 |
+  | BM25 | 7 de 10 | 3 de 3 |
+
+- **Dónde está cada número:**
+  - en MLflow, experimento `rag-recuperacion`: los runs del 3-dic «hibrida · …» y «reordenada · …», 12 de antes y 12 de después;
+  - el detalle por pregunta, en `evidencias/rag/guia-12-11`, una carpeta privada.
