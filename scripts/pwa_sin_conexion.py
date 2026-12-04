@@ -74,6 +74,12 @@ with sync_playwright() as p:
     page.reload()
     expect(page.get_by_role("heading", name="Dashboard")).to_be_visible(timeout=30000)
     ok("el service worker controla la página", page.evaluate("() => !!navigator.serviceWorker.controller"))
+    # Lo mismo que el panel Application: Chrome dice si encuentra algo que impida instalarla
+    # La sesión de depuración se cierra enseguida: abierta, el modo sin conexión de Playwright no se aplica
+    cdp = contexto.new_cdp_session(page)
+    errores = cdp.send("Page.getInstallabilityErrors").get("installabilityErrors", [])
+    cdp.detach()
+    ok("Chrome no reporta errores de instalación", not errores, "; ".join(e.get("errorId", "") for e in errores))
     page.wait_for_load_state("networkidle")
     page.get_by_role("navigation").get_by_role("button", name="Alertas").click()
     expect(page.get_by_role("heading", name="Alertas")).to_be_visible()
