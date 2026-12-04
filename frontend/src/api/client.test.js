@@ -1,7 +1,10 @@
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as client from './client'
 import { ApiError, getTokens, setTokens, textoDetalle } from './client'
 import { simularApi } from '../test/utils'
+import useConexion from '../hooks/useConexion'
+import { CACHE_DATOS } from '../utils/pwa'
 
 const rechazo = async promesa => {
   try {
@@ -314,5 +317,28 @@ describe('funciones de la API (A2.2)', () => {
     const api = simularApi({ 'GET /api/reportes/ventas': { body: {} } })
     await client.getVentas()
     expect(api.llamadas[0].params).toEqual({})
+  })
+})
+
+describe('aplicación instalable (INV-70)', () => {
+  it('avisa cuando la respuesta salió de lo guardado por el service worker, y lo olvida con una de la red', async () => {
+    const { result } = renderHook(() => useConexion())
+    simularApi({ 'GET /api/consulta/categorias': { body: { items: [] },
+      headers: { 'X-InventAIo-Guardado': 'Wed, 03 Dec 2026 21:20:00 GMT' } } })
+    await act(() => client.getCategorias())
+    expect(result.current.guardadoEl).toBe('Wed, 03 Dec 2026 21:20:00 GMT')
+    simularApi({ 'GET /api/consulta/categorias': { body: { items: [] } } })
+    await act(() => client.getCategorias())
+    expect(result.current.guardadoEl).toBeNull()
+  })
+
+  it('logout borra lo guardado para usar sin conexión', async () => {
+    const borrar = vi.fn().mockResolvedValue(true)
+    vi.stubGlobal('caches', { delete: borrar })
+    setTokens('a', 'r')
+    simularApi({ 'POST /api/auth/logout': { body: {} } })
+    await client.logout()
+    expect(getTokens().access).toBeNull()
+    expect(borrar).toHaveBeenCalledWith(CACHE_DATOS)
   })
 })

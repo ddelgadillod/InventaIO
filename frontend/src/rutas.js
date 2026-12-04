@@ -17,11 +17,12 @@ const Recomendaciones = lazy(() => import('./pages/Recomendaciones'))
 
 export const ROLES = ['gerente', 'admin_sucursal', 'admin_bodega']
 
-// admin_bodega ve el Dashboard desde INV-25 (D1) y el fix de INV-26 (H2)
+// admin_bodega ve el Dashboard desde INV-25 (D1) y el fix de INV-26 (H2).
+// INV-70: `sinConexion` marca las vistas que funcionan sin red, con lo guardado; las demás quedan desactivadas
 export const RUTAS = [
-  { path: '/dashboard',  label: 'Dashboard',  icon: LayoutDashboard, roles: ROLES, pagina: Dashboard },
+  { path: '/dashboard',  label: 'Dashboard',  icon: LayoutDashboard, roles: ROLES, pagina: Dashboard, sinConexion: true },
   { path: '/inventario', label: 'Inventario', icon: Package,         roles: ROLES, pagina: Inventario },
-  { path: '/alertas',    label: 'Alertas',    icon: Bell,            roles: ROLES, pagina: Alertas },
+  { path: '/alertas',    label: 'Alertas',    icon: Bell,            roles: ROLES, pagina: Alertas, sinConexion: true },
   // INV-26 fix (A9, K5): los tres roles, con la regla de permisos de INV-25
   { path: '/reportes',   label: 'Reportes',   icon: BarChart3,       roles: ROLES, pagina: Reportes },
   // INV-26 (V6): admin_sucursal queda fijo en su sucursal; la Bodega no se pronostica

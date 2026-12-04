@@ -8,7 +8,7 @@ import Vera from './Vera'
 import TablaDatos from './TablaDatos'
 import BotonCopiar from './BotonCopiar'
 import useChatPanel from '../../hooks/useChatPanel'
-import { renderConUsuario, simularApi, textoSSE, USUARIOS } from '../../test/utils'
+import { renderConUsuario, simularApi, simularConexion, textoSSE, USUARIOS } from '../../test/utils'
 import { DONE, FLUJO_403, FLUJO_ALERTAS, META } from '../../test/vera'
 import { PREGUNTAS_POR_PAGINA } from '../../utils/preguntasRapidas'
 import { descargarCSV } from '../../utils/csv'
@@ -476,5 +476,16 @@ describe('Vera (ícono y avatar)', () => {
     window.addEventListener('error', callar)
     expect(() => render(<Suelto />)).toThrow('useChatPanel must be inside ChatProvider')
     window.removeEventListener('error', callar)
+  })
+})
+
+describe('Vera sin conexión (INV-70)', () => {
+  it('si la red se cae con el panel abierto, lo dice y no deja enviar', async () => {
+    simularApi({ [SALUD]: { body: { listo: true } } })
+    const campo = await abrirVera()
+    act(() => simularConexion(false))
+    expect(screen.getByRole('alert')).toHaveTextContent('Vera necesita conexión.')
+    await userEvent.type(campo, 'hola')
+    expect(screen.getByRole('button', { name: 'Enviar pregunta' })).toBeDisabled()
   })
 })
