@@ -33,7 +33,8 @@ from pathlib import Path
 from agente.fidelidad import _sin_informacion
 
 CONJUNTOS = Path(__file__).resolve().parent / "conjuntos"
-CITA = re.compile(r"Fuente: Guía de uso, sección (\d+\.\d+)")
+# A veces Vera escribe la fuente en negrita («**Fuente:** Guía de uso, sección 12.11 …»; staging, 4-dic): también cuenta
+CITA = re.compile(r"Fuente:(?:\*\*)? Guía de uso, sección (\d+\.\d+)")
 MINIMO_CITA = 0.65
 MINIMO_ABSTENCION = 0.90
 ESPERA_S = 150
