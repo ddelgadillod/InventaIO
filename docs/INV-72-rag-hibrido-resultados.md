@@ -159,6 +159,11 @@ Línea base: las corridas del 1-dic con el mismo prompt (huella `5fc61cfc479a`) 
     - la abstención en 10 de 10;
     - sin errores;
     - un p95 de 2,7 s por respuesta completa.
+- **Verificación completa en staging el 4-dic,** con `scripts/verificar_produccion.py` y develop 18d1c73:
+  - humo: 9 de 9;
+  - la guía: la cita de la sección esperada en 26 de 30 (87 %), la abstención en 10 de 10, sin errores y un p95 de 4,2 s;
+  - la aplicación instalable: 18 de 18.
+  - Una de las 26 citas venía en negrita («**Fuente:**») y el verificador no la contaba: se corrigió.
 - **Verificación en producción** (definición de hecho 6): queda para cuando se despliegue producción (INV-69), dentro del sprint. Es la misma prueba de staging.
 
 ## 8. Dónde está cada número (MLflow local)
@@ -210,3 +215,7 @@ La recuperación se midió antes y después con los conjuntos de desarrollo y de
 - **Dónde está cada número:**
   - en MLflow, experimento `rag-recuperacion`: los runs del 3-dic «hibrida · …» y «reordenada · …», 12 de antes y 12 de después;
   - el detalle por pregunta, en `evidencias/rag/guia-12-11`, una carpeta privada.
+- **Vera en staging (4-dic),** con cinco preguntas sobre la sección:
+  - cita la 12.11 en cuatro;
+  - la quinta, «¿Por cuánto tiempo quedan guardados los datos para verlos sin conexión?», la toma como fuera de alcance sin buscar, siempre con esa redacción. No es un filtro del código: Qwen elige la frase fija de las instrucciones;
+  - reformulada («¿Cuántos días se guardan los datos sin conexión?»), responde y cita.

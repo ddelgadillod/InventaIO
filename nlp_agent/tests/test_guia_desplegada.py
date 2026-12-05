@@ -15,6 +15,7 @@ def test_califica_la_cita_y_la_abstencion():
     assert gd.calificar(CON, respuesta("Sí.\nFuente: Guía de uso, sección 12.1 Entrar y moverse."))["cita"] is True
     assert gd.calificar(CON, respuesta("Sí.\nFuente: Guía de uso, sección 16.1 Qué se le puede preguntar."))["cita"] is False
     assert gd.calificar(CON, respuesta("Sí, se puede."))["cita"] is False
+    assert gd.calificar(CON, respuesta("Sí.\n\n**Fuente:** Guía de uso, sección 12.1 Entrar y moverse."))["cita"] is True
     assert gd.calificar(SIN, respuesta("No tengo esa información."))["abstiene"] is True
     assert gd.calificar(SIN, respuesta("Claro: ve a Configuración."))["abstiene"] is False
 
