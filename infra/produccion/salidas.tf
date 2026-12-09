@@ -25,3 +25,12 @@ output "instancia" {
 output "rds_identificador" {
   value = aws_db_instance.bodega.identifier
 }
+
+output "bucket_tareas" {
+  description = "Donde se suben los insumos del ETL (entrada/) y quedan los resultados de cada corrida"
+  value       = aws_s3_bucket.tareas.bucket
+}
+
+output "instancia_tareas" {
+  value = aws_instance.tareas.id
+}

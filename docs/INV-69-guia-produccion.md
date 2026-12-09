@@ -7,7 +7,7 @@ Producción corre con la misma receta de staging: k3s en una EC2, la web en S3 c
 
 La infraestructura se crea con `infra/README.md`, en la sección «Producción». Esta guía sigue desde ahí.
 
-**Costo estimado:** ~US$56 a 58 al mes.
+**Costo estimado:** ~US$58 a 61 al mes, con la máquina de tareas.
 
 | Dónde | Qué |
 | --- | --- |
@@ -138,7 +138,61 @@ kubectl scale -n inventaio deploy/api --replicas=1
 
 La clave de la base la genera OpenTofu, y su estado está cifrado en S3. No se cambia a mano en la consola de RDS: el siguiente `apply` la devolvería.
 
-## 6. Qué cubre cada criterio de INV-69
+## 6. La máquina de tareas (MLOps)
+
+Es la parte de MLOps de la propuesta de la Actividad 15 del Taller 3. Se sumó a INV-69 el 4-dic, sin cambiar los puntos (tareas 10 a 15).
+
+- **La máquina:** `inventaio-produccion-tareas`, una t3.medium. El reentrenamiento llega a 1,74 GiB, así que la t3.small no alcanza.
+- **El horario:** EventBridge la enciende los lunes a las 6:00 de Bogotá; corre `scripts/tareas/corrida.sh` y se apaga sola.
+- **La red:** va en una subred pública sin puertos de entrada, con S3 por el punto de acceso gratuito de la VPC. No hay NAT.
+- **La base:** nunca escribe en la RDS.
+- **Costo:** unos US$2 al mes.
+
+| Paso | Qué hace | Pasa si |
+| --- | --- | --- |
+| 1. Versión | Saca el código del tag desplegado en producción | — |
+| 2. Entrada | Baja `entrada/` del bucket de las tareas | Están `ventas.csv`, `sucursales.csv`, `inventario.xlsx` y `entrada.json` |
+| 3. ETL | Corre la cadena completa de `etl_real` | Sus 15 archivos son iguales a la referencia (`scripts/tareas/referencia/`) |
+| 4. Bodega de prueba | Carga el resultado en un PostgreSQL temporal de la máquina | Su huella coincide con la de producción. No se compara H6, que suma las filas con sus claves internas |
+| 5. Reentrenamiento | `reentrenar_nivel1.py` con la regla vigente, con MLflow en la máquina (artefactos en S3) | Termina. Si un candidato pasa la regla, queda en `candidatos/<fecha>/` y una persona abre el PR |
+| 6. Deriva | PSI de 5 variables entre las últimas 8 semanas y las 52 anteriores | Publica en CloudWatch; la alarma avisa por encima de 0,25 |
+| 7. Resumen | `resultados/<fecha>/` y un correo con los estados | — |
+
+**La prueba con los datos ya cargados** (criterio 8 de INV-69). No llegan datos nuevos, así que se usan los que generaron la bodega del 30-sep. En local, el 9-dic, esa cadena reprodujo los 15 archivos byte a byte, en 5 minutos.
+
+1. **En la consola de S3**, en el bucket `bucket_tareas` (salida de OpenTofu), carpeta `entrada/`, se suben cuatro archivos, con estos nombres:
+   - `ventas.csv`: el `ventas_tidy` de la operación, el de INV-82;
+   - `sucursales.csv`: `terminal_sucursal.csv`;
+   - `inventario.xlsx`: la foto del 30-sep-2026;
+   - `entrada.json`: `scripts/tareas/entrada-2026-09-30.json`.
+2. **La corrida, a mano:** EC2 → `inventaio-produccion-tareas` → Iniciar. En unos 30 minutos se apaga sola, y llega el correo con el resumen. Para seguirla: Session Manager → `journalctl -fu inventaio-tareas`.
+3. **El resultado esperado:**
+   - ETL igual, con 15 de 15 archivos;
+   - bodega de prueba igual;
+   - reentrenamiento «rechazado», con la misma regla que la corrida local del 18-nov;
+   - deriva estable.
+4. **La alarma de deriva:** se repite la corrida con la deriva simulada (las unidades × 1,6). Debe llegar el correo de la alarma `inventaio-produccion-deriva`. En Session Manager:
+   ```bash
+   sudo -iu ec2-user
+   touch /opt/inventaio/tareas/no-apagar
+   bash /opt/inventaio/repo/scripts/tareas/corrida.sh --simular-deriva 1.6 --sin-reentrenar
+   rm /opt/inventaio/tareas/no-apagar && sudo systemctl poweroff
+   ```
+
+**MLflow** vive en la máquina de tareas. Para verlo:
+- se enciende la máquina con `no-apagar`, como arriba;
+- desde CloudShell, se abre el túnel:
+  ```bash
+  aws ssm start-session --target <instancia_tareas> --document-name AWS-StartPortForwardingSession \
+      --parameters portNumber=5000,localPortNumber=5000
+  ```
+- en la máquina, `/opt/inventaio/tareas/venv/bin/mlflow ui --backend-store-uri sqlite:////opt/inventaio/tareas/mlflow/mlflow.db --port 5000`.
+
+El registro se copia a S3 después de cada corrida (`mlflow/registro/`), y los artefactos viven en `mlflow/artefactos/`.
+
+**Apagar el horario:** `bash despliegue/aws/tofu.sh produccion apply -var tareas_activas=false`.
+
+## 7. Qué cubre cada criterio de INV-69
 
 | Criterio | Cómo se cumple |
 | --- | --- |
@@ -149,3 +203,4 @@ La clave de la base la genera OpenTofu, y su estado está cifrado en S3. No se c
 | 5. Alarmas y presupuesto | La sección 4 |
 | 6. Humo y casos críticos en producción | El humo de cada despliegue y `verificar_produccion.py` (paso 6) |
 | 7. (S) Recargar la bodega conserva los usuarios | `restaurar_staging.sh --recargar`, que usa `recargar.sh` (INV-82, probado en el CI) |
+| 8. (S) La máquina de tareas reproduce el ETL y el reentrenamiento, y la alarma de deriva avisa | La sección 6 |

@@ -142,8 +142,9 @@ Mueve los despliegues automáticos a la máquina nueva. La de compose queda cong
 Es el mismo módulo de staging, siempre encendido y protegido contra el borrado. Le suma:
 - **La bodega en RDS** (`bd.tf`): PostgreSQL 16 en db.t4g.micro, cifrado, sin acceso público y solo desde la máquina. Tiene copias de 7 días con restauración a un punto en el tiempo, protección contra el borrado y tres alarmas: espacio, CPU y memoria. La clave del usuario va a Parameter Store, donde la lee el despliegue.
 - **El chequeo de salud** (`salud.tf`): Route 53 pide `/api/health` por CloudFront cada 30 s. Si falla durante 3 minutos, llega un correo. Su alarma vive en N. Virginia, con su propia confirmación de correo.
+- **La máquina de tareas** (`tareas.tf`), la parte de MLOps: una t3.medium que EventBridge enciende los lunes. Valida el ETL, reentrena con MLflow y mide la deriva, y se apaga sola. Va sin NAT: subred pública sin puertos de entrada y S3 por el punto de acceso gratuito de la VPC. Su bucket es `inventaio-produccion-tareas-…`. La operación está en `docs/INV-69-guia-produccion.md`, sección 6.
 
-**Costo estimado de producción:** ~US$56 a 58 al mes. La máquina cuesta ~30, la RDS ~14, el chequeo de salud ~1,5 a 3, y el resto, la IP, el disco y las alarmas.
+**Costo estimado de producción:** ~US$58 a 61 al mes. La máquina cuesta ~30, la RDS ~14, el chequeo de salud ~1,5 a 3, la máquina de tareas ~2, y el resto, la IP, el disco y las alarmas.
 
 **Antes:** el PR de producción integrado en `develop`.
 

@@ -1,0 +1,17 @@
+#!/bin/bash
+# InventAI/o — Primer arranque de la máquina de tareas (infra/produccion/tareas.tf). Clona el repositorio, deja la
+# configuración y corre despliegue/preparar_tareas.sh, que instala lo necesario y el servicio de cada arranque. El
+# registro queda en /var/log/inventaio-tareas-preparar.log
+set -euo pipefail
+exec >> /var/log/inventaio-tareas-preparar.log 2>&1
+echo "== $(date -Is) primer arranque"
+dnf install -y -q git
+install -d -o ec2-user -g ec2-user -m 755 /opt/inventaio /opt/inventaio/tareas
+[[ -d /opt/inventaio/repo/.git ]] || sudo -u ec2-user git clone --quiet --branch ${rama} ${repositorio} /opt/inventaio/repo
+cat > /opt/inventaio/tareas/config.env <<CONFIG
+TAREAS_BUCKET=${bucket}
+TAREAS_BUCKET_BD=${bucket_bd}
+TAREAS_TEMA=${tema}
+CONFIG
+chown ec2-user:ec2-user /opt/inventaio/tareas/config.env
+bash /opt/inventaio/repo/despliegue/preparar_tareas.sh
