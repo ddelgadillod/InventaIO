@@ -1,0 +1,16 @@
+InventAI/o
+Copyright 2026 Diego Alejandro Delgadillo Durán
+
+Trabajo integrador de la Maestría en Computación para el Desarrollo de
+Aplicaciones Inteligentes, Universidad del Valle.
+
+El código fuente se distribuye bajo la Licencia Apache, versión 2.0 (archivo
+LICENSE).
+
+No forman parte de esta licencia, y conservan todos los derechos reservados,
+los datos del distribuidor y lo que se derivó de ellos:
+
+  - los modelos entrenados de models/;
+  - los archivos de datos de etl_real/ (.csv);
+  - la carpeta evidencias/;
+  - los resultados que muestran los cuadernos de notebooks/.
