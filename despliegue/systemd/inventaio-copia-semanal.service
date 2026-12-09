@@ -1,0 +1,12 @@
+# InventAI/o — Copia semanal de la base de producción a S3 (INV-69, scripts/bd/copia_semanal.sh). La instala
+# despliegue/preparar_k3s.sh solo en producción, con su temporizador. Ver qué hizo: journalctl -u inventaio-copia-semanal
+[Unit]
+Description=InventAI/o: copia semanal de la base a S3
+After=k3s.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ec2-user
+Environment=HOME=/home/ec2-user
+ExecStart=/bin/bash /opt/inventaio/repo/scripts/bd/copia_semanal.sh

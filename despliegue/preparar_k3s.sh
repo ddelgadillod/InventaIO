@@ -6,7 +6,8 @@
 #     Secrets y registros de los contenedores con tope;
 #   - el agente de CloudWatch, con la memoria y el disco que vigilan las alarmas de infra/;
 #   - /opt/inventaio con el ambiente, y el kubeconfig de ec2-user, que corre scripts/desplegar.sh;
-#   - en staging, el servicio que al encender se pone al día con develop (scripts/al_dia.sh).
+#   - en staging, el servicio que al encender se pone al día con develop (scripts/al_dia.sh);
+#   - en producción, la copia semanal de la base a S3 (scripts/bd/copia_semanal.sh, INV-69).
 #
 # Lo corre el primer arranque de la máquina (user_data de infra/modulos/ambiente), como root, después de clonar el
 # repositorio en /opt/inventaio/repo. Es idempotente: se puede repetir desde Session Manager sin cambiar lo que ya está:
@@ -125,6 +126,15 @@ if [[ $AMBIENTE == staging ]]; then
     install -m 644 "$(dirname "$0")/systemd/inventaio-al-dia.service" /etc/systemd/system/inventaio-al-dia.service
     systemctl daemon-reload
     systemctl enable inventaio-al-dia.service 2>/dev/null
+fi
+
+if [[ $AMBIENTE == produccion ]]; then
+    # INV-69: además de las copias de RDS, una copia de la base en S3 cada domingo (scripts/bd/copia_semanal.sh)
+    echo "== Copia semanal de la base a S3"
+    install -m 644 "$(dirname "$0")/systemd/inventaio-copia-semanal.service" /etc/systemd/system/
+    install -m 644 "$(dirname "$0")/systemd/inventaio-copia-semanal.timer" /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable --now inventaio-copia-semanal.timer 2>/dev/null
 fi
 
 echo "== Listo"
