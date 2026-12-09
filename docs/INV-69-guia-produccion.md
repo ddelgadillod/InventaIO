@@ -1,0 +1,151 @@
+# Producción (INV-69): guía de operación
+
+Producción corre con la misma receta de staging: k3s en una EC2, la web en S3 con CloudFront y el despliegue por Session Manager con humo y vuelta atrás. Le suma:
+- **la bodega en RDS**, con copias de 7 días, restauración a un punto en el tiempo y una copia semanal en S3;
+- **el despliegue por etiqueta con aprobación**;
+- **un chequeo de salud** que avisa por correo.
+
+La infraestructura se crea con `infra/README.md`, en la sección «Producción». Esta guía sigue desde ahí.
+
+**Costo estimado:** ~US$56 a 58 al mes.
+
+| Dónde | Qué |
+| --- | --- |
+| La máquina | `inventaio-produccion-k3s`, siempre encendida. Se entra por Session Manager como `ec2-user`: `sudo -iu ec2-user` |
+| La base | RDS `inventaio-produccion`, PostgreSQL 16, sin acceso público. Las aplicaciones llegan por el Service `postgres` |
+| Los secretos | Parameter Store, en `/inventaio/produccion/`. Nunca van en el repositorio, en el chat ni en Jira |
+| Las claves de las personas | Un archivo privado en el equipo de quien opera, `~/.config/inventaio/claves-produccion.json`, con la forma `{correo: clave}` |
+
+## 1. Primer despliegue (una sola vez)
+
+**Antes:** la infraestructura aplicada, con los pasos 1 a 8 de `infra/README.md`, y este PR integrado en `develop`.
+
+1. **La aplicación, sin humo.** Todavía no hay bodega ni usuarios, así que va con el tag del último commit de `develop`, cuyas imágenes ya están en GHCR. En la máquina:
+   ```bash
+   bash /opt/inventaio/repo/scripts/desplegar.sh sha-<7 caracteres> --primera-vez
+   ```
+   La migración crea el esquema en la RDS vacía.
+2. **La bodega.** Se repone la del traslado de staging, que tiene los datos al 30-sep-2026. Solo viaja `dw`: los usuarios de producción son otros.
+   - En CloudShell, se copian los tres archivos de la carpeta `traslado-…` más reciente a una carpeta nueva. `aws s3 ls s3://<bucket>/volcados/` muestra las carpetas:
+     ```bash
+     read -r -p "Bucket: " B; read -r -p "Carpeta del traslado: " O
+     for f in dw.dump dw.dump.sha256 huella.txt; do aws s3 cp --only-show-errors "s3://$B/volcados/$O/$f" "s3://$B/volcados/produccion-inicial/$f"; done
+     ```
+   - En la máquina se restaura y se valida. La huella debe coincidir; después se reinician el Core API y el servicio de pronóstico:
+     ```bash
+     bash /opt/inventaio/versiones/$(cat /opt/inventaio/estado/actual)/scripts/bd/restaurar_staging.sh produccion-inicial
+     ```
+3. **Los usuarios.** En la máquina:
+   ```bash
+   kubectl exec -n inventaio deploy/api -- python -m scripts.seed_usuarios --nube
+   ```
+   Crea los cinco usuarios con claves aleatorias y las muestra una sola vez. Se copian al archivo privado `claves-produccion.json`.
+4. **La cuenta de humo.** Es la del gerente, que el humo de cada despliegue usa para entrar. En CloudShell:
+   ```bash
+   read -r -p "Correo: " e; read -r -s -p "Clave: " c; echo
+   aws ssm put-parameter --name /inventaio/produccion/humo-email --type SecureString --value "$e" --overwrite >/dev/null
+   aws ssm put-parameter --name /inventaio/produccion/humo-clave --type SecureString --value "$c" --overwrite >/dev/null
+   unset e c
+   ```
+5. **La primera versión, con aprobación.** En GitHub → Releases → Draft a new release:
+   - etiqueta `v4.0.0-rc.1` sobre `develop`;
+   - marcada como «pre-release».
+
+   «Imágenes» publica las imágenes, y «Desplegar producción» espera la aprobación: en esa corrida, «Review deployments» → `produccion` → «Approve and deploy». Corre el humo y, si falla, vuelve solo al tag anterior.
+6. **La verificación** (casilla 8 de la definición de hecho), desde el repositorio en el equipo de quien opera. Pasa el humo, Vera con la guía y la aplicación instalable sin conexión (`docs/VERIFICACION-PRODUCCION.md`):
+   ```bash
+   python3 scripts/verificar_produccion.py <url_publica> --claves ~/.config/inventaio/claves-produccion.json \
+       --version 4.0.0 --commit <7 caracteres> --python-navegador <python con playwright>
+   ```
+
+## 2. Cada versión
+
+- **Una versión nueva** es una etiqueta `vX.Y.Z` sobre `main`, después del PR de la release. Se aprueba en «Review deployments», como en el paso 5.
+- **Si el humo falla**, el despliegue vuelve solo al tag anterior y la corrida queda en rojo.
+- **Vuelta atrás a mano**, en la máquina:
+  ```bash
+  bash /opt/inventaio/repo/scripts/desplegar.sh --reversa
+  ```
+  Vuelve al tag anterior y corre el humo.
+- **La salida completa** de cada despliegue queda en Session Manager → Run Command → historial. El registro público de GitHub solo muestra el resultado.
+
+## 3. Copias y restauración
+
+| Copia | Dónde | Cuánto dura | Cómo se repone |
+| --- | --- | --- | --- |
+| Automática de RDS | RDS, cada día de 2:00 a 2:30 | 7 días, a cualquier minuto | Restauración a un punto en el tiempo, a una instancia nueva |
+| Semanal | `s3://<bucket>/volcados/produccion-semanal-<fecha>/`, cifrada; dw y app | Hasta que se borre | `restaurar_staging.sh --recargar produccion-semanal-<fecha>`, en la máquina |
+| Disco de la máquina | Instantánea diaria a las 22:30 | 7 días | Una máquina nueva desde la instantánea |
+
+**La copia semanal** la hace `scripts/bd/copia_semanal.sh` los domingos a las 3:00 de Bogotá, con el temporizador que instala el primer arranque.
+- Próxima corrida: `systemctl list-timers inventaio-copia-semanal.timer`.
+- Qué hizo: `journalctl -u inventaio-copia-semanal`.
+- A mano: `bash /opt/inventaio/repo/scripts/bd/copia_semanal.sh`.
+- Si la máquina se creó antes de este PR, el temporizador se instala así (es idempotente):
+  ```bash
+  git -C /opt/inventaio/repo pull --ff-only
+  sudo AMBIENTE=produccion bash /opt/inventaio/repo/despliegue/preparar_k3s.sh
+  ```
+
+**Probar la restauración** (caso de prueba «Restauración»). Se restaura la RDS en una instancia aparte y se comparan las huellas. Cuesta unos centavos por hora.
+
+1. **La copia**, en CloudShell. Tarda unos 15 minutos:
+   ```bash
+   SG=$(aws ec2 describe-security-groups --filters Name=group-name,Values=inventaio-produccion-bd --query 'SecurityGroups[0].GroupId' --output text)
+   aws rds restore-db-instance-to-point-in-time --source-db-instance-identifier inventaio-produccion \
+       --target-db-instance-identifier inventaio-prueba-restauracion --use-latest-restorable-time \
+       --db-instance-class db.t4g.micro --db-subnet-group-name inventaio-produccion --vpc-security-group-ids "$SG" \
+       --no-publicly-accessible --no-multi-az --tags Key=Proyecto,Value=inventaio >/dev/null
+   aws rds wait db-instance-available --db-instance-identifier inventaio-prueba-restauracion
+   aws rds describe-db-instances --db-instance-identifier inventaio-prueba-restauracion --query 'DBInstances[0].Endpoint.Address' --output text
+   ```
+2. **La comparación**, en la máquina, con ese endpoint. Pasa si las huellas coinciden; no escribe en ninguna de las dos bases:
+   ```bash
+   bash /opt/inventaio/repo/scripts/bd/probar_restauracion.sh <endpoint>
+   ```
+3. **El borrado de la copia**, en CloudShell:
+   ```bash
+   aws rds delete-db-instance --db-instance-identifier inventaio-prueba-restauracion --skip-final-snapshot >/dev/null
+   ```
+
+## 4. Alarmas
+
+Todas avisan al correo de los avisos, salvo el presupuesto, que avisa directo.
+
+- **La máquina:** chequeo del sistema (AWS la recupera), chequeo de la instancia (la reinicia), CPU, créditos cobrados, memoria y disco.
+- **La RDS:** menos de 2 GB libres, CPU por encima del 80 % y memoria baja.
+- **La salud:** `/api/health` no responde desde Route 53 durante 3 minutos. Está en N. Virginia, con su propia suscripción.
+- **El presupuesto:** `inventaio-mensual`, al 50, 80 y 100 % del gasto y al 100 % del pronóstico.
+
+**Probar la alarma de salud** (caso de prueba «Alarma»). Se hace fuera del horario de uso, porque las personas ven errores mientras dura:
+```bash
+kubectl scale -n inventaio deploy/api --replicas=0
+# en unos 3 a 5 minutos llega el correo de ALARM
+kubectl scale -n inventaio deploy/api --replicas=1
+# y después, el de OK
+```
+
+## 5. Rotación de claves
+
+| Clave | Cómo se cambia | Efecto |
+| --- | --- | --- |
+| La de una persona | «Cambiar contraseña», en la aplicación | Ninguno para las demás |
+| Las de las cinco cuentas | `seed_usuarios --nube` otra vez, como en el paso 3 | Restablece las cinco: hay que repartirlas de nuevo |
+| La cuenta de humo | Después de cambiar la del gerente, el paso 4 otra vez | Sin eso, el humo del próximo despliegue falla |
+| La de la base | `bash despliegue/aws/tofu.sh produccion apply -replace=random_password.postgres` en CloudShell, y enseguida `bash /opt/inventaio/repo/scripts/desplegar.sh $(cat /opt/inventaio/estado/actual)` en la máquina | Cambia la RDS y Parameter Store a la vez. Entre los dos pasos, la aplicación no llega a la base (1 a 2 minutos) |
+| La del token de sesión | `aws ssm put-parameter --name /inventaio/produccion/jwt-secret-key --type SecureString --overwrite --value "$(openssl rand -hex 32)"`, y el mismo despliegue del tag actual | Todas las sesiones se cierran |
+| La del origen | `bash despliegue/aws/tofu.sh produccion apply -replace=module.ambiente.random_password.origen`, y el mismo despliegue | Entre los dos pasos, CloudFront recibe 403 del origen |
+
+La clave de la base la genera OpenTofu, y su estado está cifrado en S3. No se cambia a mano en la consola de RDS: el siguiente `apply` la devolvería.
+
+## 6. Qué cubre cada criterio de INV-69
+
+| Criterio | Cómo se cumple |
+| --- | --- |
+| 1. Base en RDS, esquema por migraciones y bodega validada por su huella | `infra/produccion/bd.tf`, la migración de cada despliegue y el paso 2 |
+| 2. Copias en S3 con una restauración probada | La copia semanal y la prueba de restauración (sección 3) |
+| 3. HTTPS y HTTP que redirige | CloudFront con su certificado, `redirect-to-https` y HSTS; el origen con Let's Encrypt |
+| 4. Despliegue por etiqueta con aprobación y reversa probada | El paso 5 y la vuelta atrás de la sección 2 |
+| 5. Alarmas y presupuesto | La sección 4 |
+| 6. Humo y casos críticos en producción | El humo de cada despliegue y `verificar_produccion.py` (paso 6) |
+| 7. (S) Recargar la bodega conserva los usuarios | `restaurar_staging.sh --recargar`, que usa `recargar.sh` (INV-82, probado en el CI) |

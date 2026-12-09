@@ -1,0 +1,11 @@
+# InventAI/o — Los domingos a las 3:00 de Bogotá, la hora con menos uso. Si la máquina estaba apagada, corre al
+# encender (Persistent). Próxima corrida: systemctl list-timers inventaio-copia-semanal.timer
+[Unit]
+Description=InventAI/o: copia semanal de la base a S3
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00 America/Bogota
+Persistent=true
+
+[Install]
+WantedBy=timers.target
