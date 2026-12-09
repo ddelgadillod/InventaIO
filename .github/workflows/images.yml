@@ -6,7 +6,8 @@ name: Imágenes
 # - los manifiestos de k8s/ en un clúster k3s (k3d) con esas imágenes (k8s/probar_k3d.sh);
 # - publicación en GHCR en develop, main y las etiquetas vX.Y.Z (los PR no publican);
 # - cada lunes, escaneo de las imágenes publicadas;
-# - en develop, después de publicar, despliegue automático en staging (desplegar.yml).
+# - en develop, después de publicar, despliegue automático en staging (desplegar.yml);
+# - con una etiqueta vX.Y.Z o vX.Y.Z-rc.N, después de publicar, despliegue en producción con aprobación (INV-69).
 # Para agregar un servicio: una fila en la lista `servicios`, el servicio en
 # docker-compose.verify.yml y su nombre en `verificar` y en `escaneo-semanal`.
 
@@ -297,6 +298,23 @@ jobs:
     # Un workflow reutilizable no recibe secretos si no se le pasan, ni siquiera los del entorno que declara su job.
     # Este trabajo no declara el entorno y no puede pasar AWS_ROL_DESPLIEGUE uno por uno: con inherit, desplegar.yml
     # lo resuelve desde su entorno «staging». Es un workflow de este mismo repositorio
+    secrets: inherit
+
+  # INV-69 (P5 y P18): una etiqueta vX.Y.Z o vX.Y.Z-rc.N publica sus imágenes y las despliega en producción. El entorno
+  # «produccion» de GitHub solo acepta etiquetas v*.*.* y pide la aprobación de la persona responsable antes de que el
+  # trabajo empiece; después corre igual que staging: humo y vuelta al tag anterior si falla
+  desplegar-produccion:
+    name: Desplegar producción
+    needs: publicar
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/desplegar.yml
+    with:
+      ambiente: produccion
+      commit: ${{ github.sha }}
+      tag: ${{ github.ref_name }}
     secrets: inherit
 
   escaneo-semanal:

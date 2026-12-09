@@ -13,7 +13,8 @@ infra/
 │   ├── copias.tf       instantánea diaria del disco con Data Lifecycle Manager
 │   ├── github.tf       permiso del rol de GitHub para publicar la web e invalidar CloudFront
 │   └── arranque.sh.tftpl  primer arranque: clona el repositorio y corre despliegue/preparar_k3s.sh
-└── staging/            el ambiente: backend, proveedores, variables e importación del rol existente
+├── staging/            el ambiente: backend, proveedores, variables e importación del rol existente
+└── produccion/         el mismo módulo, siempre encendido, más la bodega en RDS (bd.tf) y el chequeo de salud (salud.tf)
 ```
 
 | Pieza | Qué queda |
@@ -135,3 +136,46 @@ Mueve los despliegues automáticos a la máquina nueva. La de compose queda cong
 1. `bash despliegue/aws/tofu.sh staging apply -var etiqueta_ambiente=staging-k3s`;
 2. `bash despliegue/aws/fase5_corte.sh --revertir`;
 3. `URL_PUBLICA` de vuelta a `https://inventaio-staging.duckdns.org`.
+
+## Producción (INV-69), paso a paso
+
+Es el mismo módulo de staging, siempre encendido y protegido contra el borrado. Le suma:
+- **La bodega en RDS** (`bd.tf`): PostgreSQL 16 en db.t4g.micro, cifrado, sin acceso público y solo desde la máquina. Tiene copias de 7 días con restauración a un punto en el tiempo, protección contra el borrado y tres alarmas: espacio, CPU y memoria. La clave del usuario va a Parameter Store, donde la lee el despliegue.
+- **El chequeo de salud** (`salud.tf`): Route 53 pide `/api/health` por CloudFront cada 30 s. Si falla durante 3 minutos, llega un correo. Su alarma vive en N. Virginia, con su propia confirmación de correo.
+
+**Costo estimado de producción:** ~US$56 a 58 al mes. La máquina cuesta ~30, la RDS ~14, el chequeo de salud ~1,5 a 3, y el resto, la IP, el disco y las alarmas.
+
+**Antes:** el PR de producción integrado en `develop`.
+
+1. **El rol de GitHub de producción**, en CloudShell, desde `despliegue/aws` del clon actualizado:
+   ```bash
+   ENTORNO=produccion bash fase1_despliegue_automatico.sh
+   ```
+   Crea `inventaio-gha-produccion`, que solo puede desplegar en máquinas con `Ambiente=produccion`. El presupuesto, el proveedor OIDC y el documento de despliegue ya existen: quedan como están. Al final muestra el ARN del rol, que va en el paso 7. No lo pegues en el chat.
+2. **DuckDNS:** crea el subdominio `inventaio-origen-prod`. Por ahora, con cualquier IP; la real va en el paso 5.
+3. **Variables privadas:** crea `infra/produccion/privado.auto.tfvars`, con el mismo correo y el mismo bucket del traslado que staging:
+   ```bash
+   read -r -p "Correo para los avisos: " c
+   read -r -p "Nombre del bucket del traslado: " b
+   printf 'correo_avisos   = "%s"\nbucket_volcados = "%s"\n' "$c" "$b" > infra/produccion/privado.auto.tfvars
+   ```
+4. **Plan y aplicación:**
+   ```bash
+   bash despliegue/aws/tofu.sh produccion plan
+   bash despliegue/aws/tofu.sh produccion apply
+   ```
+   - El plan debe decir `0 to change, 0 to destroy`: todo es nuevo. Pégame solo la línea que empieza con `Plan:`.
+   - La aplicación tarda unos 15 minutos, por la RDS y CloudFront.
+5. **Salidas y DuckDNS:** `bash despliegue/aws/tofu.sh produccion output`. Pon `ip_elastica` como IP de `inventaio-origen-prod` en DuckDNS. `url_publica` es la dirección de producción.
+6. **Correos:** acepta las dos suscripciones de AWS Notifications, la de los avisos (Ohio) y la de la salud (N. Virginia). La alarma de salud avisa hasta el primer despliegue: es lo esperado, porque todavía no hay aplicación.
+7. **GitHub:** Settings → Environments → New environment → `produccion`.
+   - **Required reviewers:** tú.
+   - **Deployment branches and tags:** «Selected branches and tags», con una regla de etiqueta `v*.*.*`.
+   - **Environment secrets:** `AWS_ROL_DESPLIEGUE`, con el ARN del paso 1.
+   - **Environment variables:** `URL_PUBLICA`, con la salida `url_publica`.
+8. **Primer arranque:** EC2 → `inventaio-produccion-k3s` → Conectar → Session Manager. Este comando debe terminar en «listo», con el nodo `Ready`:
+   ```bash
+   sudo tail -n 8 /var/log/inventaio-preparar.log
+   ```
+
+El primer despliegue, la bodega y los usuarios siguen en `docs/INV-69-guia-produccion.md`.

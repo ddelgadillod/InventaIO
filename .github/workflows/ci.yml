@@ -261,5 +261,7 @@ jobs:
 
       - name: Validación
         run: |
-          tofu -chdir=infra/staging init -backend=false -input=false -lockfile=readonly
-          tofu -chdir=infra/staging validate
+          for ambiente in staging produccion; do
+            tofu -chdir=infra/$ambiente init -backend=false -input=false -lockfile=readonly
+            tofu -chdir=infra/$ambiente validate
+          done

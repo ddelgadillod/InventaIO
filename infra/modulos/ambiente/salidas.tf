@@ -29,3 +29,9 @@ output "instancia" {
 output "tema_avisos" {
   value = aws_sns_topic.avisos.arn
 }
+
+# Producción (infra/produccion/bd.tf): la RDS deja entrar al 5432 solo desde este grupo, que lleva la máquina
+output "grupo_maquina" {
+  description = "El grupo de seguridad de la máquina (el del 443), para abrirle la base"
+  value       = aws_security_group.origen_443.id
+}
