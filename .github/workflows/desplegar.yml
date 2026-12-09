@@ -1,8 +1,10 @@
 name: Desplegar
 
 # Despliega un tag de GHCR en la máquina de un ambiente por Session Manager (docs/INFRA-k3s-serverless-requerimientos.md,
-# fase 1). Lo llama «Imágenes» después de publicar en develop; también se corre a mano con un tag, cuando este archivo
-# llegue a main (GitHub solo ofrece el botón de los workflows de la rama por defecto).
+# fase 1). Lo llama «Imágenes» después de publicar: en develop, a staging con el tag del commit; con una etiqueta
+# vX.Y.Z o vX.Y.Z-rc.N, a producción con ese tag (INV-69), y el entorno «produccion» pide la aprobación antes de
+# empezar. También se corre a mano con un tag, cuando este archivo llegue a main (GitHub solo ofrece el botón de los
+# workflows de la rama por defecto).
 #
 # - Credenciales: un rol de IAM por ambiente, asumido por OIDC. El rol confía solo en el entorno de GitHub del mismo
 #   nombre y solo puede mandar el documento «inventaio-desplegar» a las máquinas con su etiqueta Ambiente.
@@ -21,11 +23,16 @@ on:
         description: Commit completo; el tag es sha- y sus 7 primeros caracteres
         type: string
         required: true
+      tag:
+        description: vX.Y.Z o vX.Y.Z-rc.N para producción; vacío, el del commit
+        type: string
+        required: false
+        default: ''
   workflow_dispatch:
     inputs:
       ambiente:
         type: choice
-        options: [staging]
+        options: [staging, produccion]
         default: staging
       tag:
         description: sha-xxxxxxx o vX.Y.Z

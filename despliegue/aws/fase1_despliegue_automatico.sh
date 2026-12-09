@@ -1,28 +1,31 @@
 #!/usr/bin/env bash
-# InventAI/o — Fase 1: lo mínimo en AWS para el despliegue automático a staging
-# (docs/INFRA-k3s-serverless-requerimientos.md). Crea o actualiza, sin tocar lo que corre:
+# InventAI/o — Fase 1: lo mínimo en AWS para el despliegue automático a un ambiente, staging o producción
+# (docs/INFRA-k3s-serverless-requerimientos.md; producción, INV-69). Crea o actualiza, sin tocar lo que corre:
 #   1. el presupuesto mensual «inventaio-mensual», con avisos por correo al 50, 80 y 100 % del gasto real y al 100 %
 #      del pronóstico;
 #   2. el proveedor OIDC de GitHub Actions;
-#   3. el rol inventaio-gha-staging, en el que solo confía el entorno «staging» de este repositorio, y que solo puede
-#      mandar el documento de despliegue a las máquinas con la etiqueta Ambiente=staging y leer su resultado;
+#   3. el rol inventaio-gha-<entorno>, en el que solo confía el entorno de GitHub del mismo nombre, y que solo puede
+#      mandar el documento de despliegue a las máquinas con la etiqueta Ambiente=<entorno> y leer su resultado;
 #   4. el documento de Session Manager inventaio-desplegar (inventaio-desplegar.json, en la misma carpeta);
-#   5. las etiquetas Proyecto=inventaio y Ambiente=staging en la instancia inventaio-staging (Ambiente, solo si no
-#      tiene: después del corte de la fase 5 lleva staging-entregado).
+#   5. solo en staging: las etiquetas Proyecto=inventaio y Ambiente=staging en la instancia inventaio-staging
+#      (Ambiente, solo si no tiene: después del corte de la fase 5 lleva staging-entregado). La máquina de producción
+#      nace con sus etiquetas (infra/produccion).
+# El entorno es staging por defecto; producción, con ENTORNO=produccion, antes del primer plan de infra/produccion.
 #
 # Es idempotente: se puede correr otra vez. Se corre en AWS CloudShell (us-east-2), con este archivo e
 # inventaio-desplegar.json en la misma carpeta:
-#   bash fase1_despliegue_automatico.sh                       # pregunta el correo
+#   bash fase1_despliegue_automatico.sh                       # staging; pregunta el correo
+#   ENTORNO=produccion bash fase1_despliegue_automatico.sh    # producción
 #   CORREO=… PRESUPUESTO_USD=100 bash fase1_despliegue_automatico.sh
 #
-# Al final muestra el ARN del rol, que va en el secreto AWS_ROL_DESPLIEGUE del entorno «staging» de GitHub. No lo
-# pegues en el chat: contiene el número de la cuenta.
+# Al final muestra el ARN del rol, que va en el secreto AWS_ROL_DESPLIEGUE del entorno de GitHub del mismo nombre. No
+# lo pegues en el chat: contiene el número de la cuenta.
 set -euo pipefail
 
 REGION=${REGION:-us-east-2}
 REPO_GITHUB=ddelgadillod/InventaIO
-ENTORNO=staging
-ROL=inventaio-gha-staging
+ENTORNO=${ENTORNO:-staging}
+ROL=inventaio-gha-$ENTORNO
 DOCUMENTO=inventaio-desplegar
 PRESUPUESTO=inventaio-mensual
 PRESUPUESTO_USD=${PRESUPUESTO_USD:-100}
@@ -34,6 +37,7 @@ export AWS_PAGER=""
 paso() { printf '\n== %s\n' "$*"; }
 fallar() { echo "ERROR: $*" >&2; exit 2; }
 
+[[ $ENTORNO == staging || $ENTORNO == produccion ]] || fallar "ENTORNO es staging o produccion, no «$ENTORNO»"
 command -v jq >/dev/null || fallar "falta jq (CloudShell lo trae)"
 [[ -f $DOC_JSON ]] || fallar "falta $DOC_JSON: súbelo a la misma carpeta que este script"
 jq -e . "$DOC_JSON" >/dev/null || fallar "$DOC_JSON no es JSON válido"
@@ -77,7 +81,7 @@ else
     echo "Creado"
 fi
 
-# ── 3. Rol de GitHub para staging ───────────────────
+# ── 3. Rol de GitHub del entorno ────────────────────
 
 paso "3. Rol $ROL"
 confianza=$(jq -n --arg proveedor "$ARN_OIDC" --arg sub "repo:$REPO_GITHUB:environment:$ENTORNO" --arg oidc "$OIDC" '
@@ -100,7 +104,7 @@ if aws iam get-role --role-name "$ROL" >/dev/null 2>&1; then
     echo "Ya existía: confianza actualizada"
 else
     aws iam create-role --role-name "$ROL" --assume-role-policy-document "$confianza" --max-session-duration 3600 \
-        --description "InventAI/o: GitHub Actions despliega en staging por Session Manager" \
+        --description "InventAI/o: GitHub Actions despliega en $ENTORNO por Session Manager" \
         --tags Key=Proyecto,Value=inventaio Key=Ambiente,Value=$ENTORNO >/dev/null
     echo "Creado"
 fi
@@ -129,8 +133,9 @@ else
     echo "Creado"
 fi
 
-# ── 5. Etiquetas de la instancia ────────────────────
+# ── 5. Etiquetas de la instancia (solo staging) ─────
 
+if [[ $ENTORNO == staging ]]; then
 paso "5. Etiquetas de la instancia inventaio-staging"
 ids=$(aws ec2 describe-instances --region "$REGION" \
     --filters Name=tag:Name,Values=inventaio-staging Name=instance-state-name,Values=pending,running,stopping,stopped \
@@ -146,12 +151,13 @@ else
     aws ec2 create-tags --region "$REGION" --resources "$ids" --tags Key=Proyecto,Value=inventaio
     echo "Proyecto=inventaio; conserva Ambiente=$actual"
 fi
+fi
 
 # ── Resultado ───────────────────────────────────────
 
 paso "Listo"
 cat <<EOF
-Falta un paso en GitHub: Settings → Environments → staging → Environment secrets → Add secret
+Falta un paso en GitHub: Settings → Environments → $ENTORNO → Environment secrets → Add secret
   Nombre: AWS_ROL_DESPLIEGUE
   Valor:  arn:aws:iam::$CUENTA:role/$ROL
 No pegues el valor en el chat: contiene el número de la cuenta.
