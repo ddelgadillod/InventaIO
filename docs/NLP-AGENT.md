@@ -57,7 +57,7 @@ Navegador ──▶ Nginx (web) ──▶ Core API /api/chat (INV-36: JWT, permi
 | `nlp_agent/agente/historial.py` | INV-33: recorte del historial por presupuesto de tokens, por turnos completos (Z7) |
 | `nlp_agent/agente/sugerencias.py` | INV-33: hasta 3 preguntas de seguimiento según la herramienta usada, para `done` (Z6) |
 | `nlp_agent/agente/mejoras.py`, `entidades.py` | INV-33: las mejoras del 23 y 24-oct, cada una con su interruptor, **apagadas** (`MEJORAS`, §5 de `INV-33-prompts-flujo.md`) |
-| `nlp_agent/herramientas/` | Catálogo v1 (`catalogo.py`), base común y validación tolerante (`base.py`), resolución de productos, sucursales y categorías (`contexto.py`), cliente del Core API (`core_api.py`) y formato es-CO (`formato.py`) |
+| `nlp_agent/herramientas/` | Catálogo v1 (`catalogo.py`), base común y validación tolerante (`base.py`), resolución de productos, sucursales y categorías (`contexto.py`), cliente del Core API (`core_api.py`) y formato es-CO (`formato.py`). INV-72 suma `analisis.py`: las conclusiones, la tabla, la gráfica y las etiquetas del análisis de ventas de `historial_ventas` (ver abajo) |
 | `nlp_agent/prompts/` | `v0/`, el del esqueleto (sin datos); `v1/`, el de INV-32, congelado; y `v2/` de INV-33: `comun.md`, una parte por rol y `corto.md` para el perfil corto |
 | `nlp_agent/conocimiento/` | INV-31: el glosario (negocio, y pronóstico y modelos) en fragmentos y su búsqueda BM25 (`bm25.py`), con las consultas de hit@3. Desde INV-40, también la guía de uso. `corpus.json` se genera desde `docs/GLOSARIO.md` y `docs/GUIA-USO.md` |
 | `nlp_agent/evaluacion/` | Arnés, conjuntos, constructor del v1, calificación y reporte (`docs/PLN-conjunto-referencia.md`). INV-40 suma los conjuntos `inv40`, `guia` y `abstencion` (cada uno con su parte de desarrollo) y los criterios `abstiene` y `cita` |
@@ -104,6 +104,7 @@ Todo por variables de entorno (`.env.example`):
 | `FIDELIDAD_RETENER` | `true` | Verifica la respuesta antes de mostrarla; con `false`, transmite sin verificar (Z1) |
 | `HISTORIAL_PRESUPUESTO` | 1.500 (500 con el perfil corto) | Tokens del historial (Z7) |
 | `MEJORAS` | `ninguna` | Interruptores de INV-33 separados por coma, o los grupos `activas` y `final` |
+| `EMBEDDINGS_ESPERA_S` | 2 | INV-72: espera máxima de Titan por búsqueda; si se pasa, la búsqueda de la guía queda con el BM25 |
 | `BEDROCK_REGION` | `us-east-2` | INV-67: región de Bedrock y de la firma; Ohio, la del staging (D-R3) |
 | `BEDROCK_ENDPOINT` | `runtime` | INV-67: `runtime` (`bedrock-runtime…/openai/v1`) o `mantle` (`bedrock-mantle…/v1`) |
 | `BEDROCK_PRECIO_ENTRADA`, `BEDROCK_PRECIO_SALIDA` | 0,15 y 0,60 | INV-67: US$ por millón de tokens, para el costo que calcula el arnés |
@@ -206,6 +207,31 @@ Observaciones para el spike:
   - `abstencion-dev` 8/8.
 - **Aceptación de la guía.** Se midió una vez: 31/35 antes de la ronda declarada y 33/35 después. La confirmación limpia es el holdout del usuario.
 
+**La cita de la sección (INV-72, tarea 2; decisiones del usuario del 1-dic).** La respuesta de uso termina con la sección
+de la guía que trajo la búsqueda («Fuente: Guía de uso, sección 12.7 Recomendaciones»):
+- **La herramienta:** `buscar_en_glosario` devuelve, en cada fragmento de la guía, la sección (`seccion`) y la línea que
+  la cita (`cita`), lista para copiar.
+  - Busca con la consulta que escribe el modelo y también con la pregunta del usuario (`Contexto.pregunta`), hasta 5
+    fragmentos: el modelo suele acortarla a una o dos palabras («pronóstico») y así solo aparecía el glosario.
+- **El código** (`agente/fidelidad.py`, `con_cita`): si la respuesta no nombra ninguna de las secciones que trajo la
+  búsqueda, le agrega la línea de la primera. Si la respuesta dice que no tiene la información, no agrega nada.
+- **Las preguntas sobre Vera:** si la pregunta nombra a Vera o le pregunta si recuerda, y Vera responde de memoria, el
+  bucle consulta la guía antes de responder (`Resumen.guia_por_codigo`), como con una llamada escrita como texto.
+  «¿Puedes…?» queda fuera, porque también lo usan las preguntas de datos.
+- **El prompt v2** pone primero la regla de distinguir una pregunta de datos de una de uso y de consultar la guía en las
+  de uso.
+- **Medición** (Qwen3-32B en Bedrock, pila de pruebas al 31-dic-2025, 3 corridas):
+
+  | Conjunto | Antes (versión desplegada) | Después |
+  | --- | --- | --- |
+  | `guia` (aceptación), cita de la sección esperada | 15/35 (43 %, 1 corrida) | 94/105 (90 %) |
+  | `guia`, herramienta correcta | 23/35 (66 %) | 100/105 (95 %) |
+  | `guia-dev`, cita | — | 38/45 (84 %) |
+  | `abstencion` | — | 100 % |
+  | v1 (61 × 3) con equivalencias, frente a la base | acierto 88,5 % (ronda 5) | 89,1 % (+2,7 puntos \[−2,7; +8,7\]), cumple la regla |
+
+  La consulta por código actuó en 9 de las 150 respuestas de la guía (las preguntas sobre Vera) y en ninguna del v1.
+
 `buscar_en_glosario` responde qué significa un término o cómo funciona una regla, con su fuente, sin llamar al Core API.
 
 - **Fuente:** `docs/GLOSARIO.md`, en dos partes (Negocio, y Pronóstico y modelos, 68 términos), un término por sección `##` con su regla, un ejemplo de la foto, la fuente y «También se dice» (las palabras con que la gente pregunta).
@@ -215,13 +241,23 @@ Observaciones para el spike:
   - Devuelve 3 fragmentos, o `sin_resultados` si el mejor no pasa el umbral doble de INV-40 (puntaje y cobertura por IDF; antes, el 60 % de las palabras). Así el agente dice que no tiene la información en vez de inventarla.
 - **Medición:** hit@3 sobre `conocimiento/consultas_hit3.json` (60 consultas): 1,0. Las 8 preguntas de fuera del glosario dan `sin_resultados`.
 
-**Cómo agregar embeddings** (criterio 2; hoy no, porque la GPU es del modelo):
-1. Un modelo de embeddings pequeño en CPU (por ejemplo `nomic-embed-text` por Ollama, o uno de sentence-transformers).
-2. `conocimiento/construir.py` guarda el vector de cada fragmento en el corpus.
-3. `Indice` combina el puntaje BM25 normalizado con la similitud coseno (búsqueda híbrida).
-4. Se recalibra `UMBRAL_COBERTURA` con `consultas_hit3.json` y se mide con el bloque C del v1.
-
-Son unas decenas de fragmentos: no hace falta una base de datos vectorial.
+**El reordenamiento de la búsqueda (INV-72, tercera ronda; adoptado el 2-dic).** Con `MEJORAS=...,reordenar`,
+`buscar_en_glosario` busca así (`conocimiento/hibrida.py` y `conocimiento/reordenar.py`):
+1. **Candidatos:** la búsqueda híbrida, BM25 más Titan Text Embeddings V2 con fusión por rangos, sin umbral. Toma los 10
+   primeros de la pregunta del usuario y los 10 de la consulta del modelo, sin repetir y hasta 15.
+2. **Elección:** Qwen3-32B (el modelo de Vera, en Ohio) lee el texto completo de los candidatos y elige hasta 3, en
+   orden, o ninguno. Si no elige ninguno, Vera dice que no tiene esa información. Si elige al menos uno, se completa
+   hasta 3 con el orden de la fusión.
+3. **Respaldo:** si Qwen falla o responde algo que no se entiende, queda la híbrida con su umbral. Si Titan falla o tarda
+   más de `EMBEDDINGS_ESPERA_S`, queda el BM25 de siempre.
+- **Los vectores** de los fragmentos están en `conocimiento/vectores.json` (Titan, 1.024 dimensiones):
+  - se regeneran con `python -m conocimiento.vectores generar` cuando cambia el corpus;
+  - `python -m conocimiento.vectores comprobar` y una prueba avisan si quedaron desactualizados.
+- **Permisos:** `bedrock:InvokeModel` sobre Titan V2 en us-east-2, que va en OpenTofu, además del permiso de Qwen.
+- **Costo y tiempo:** unos US$0,0003 por búsqueda; p95 de 1,7 s medido desde el equipo local.
+- **Medición y decisión:** `docs/INV-72-rag-hibrido.md` (el preregistro) y `docs/INV-72-rag-hibrido-resultados.md`. La
+  sección correcta entre las 3 primeras: 30 de 30 en el conjunto de decisión (antes, 17) y 14 de 15 en las preguntas
+  nuevas del usuario (antes, 3 de 15).
 
 ## Trazabilidad en MLflow (INV-31)
 
@@ -235,6 +271,18 @@ python -m evaluacion.correr --modelo qwen3:8b --conjunto v1 --mlflow --historia 
 python -m evaluacion.registro_mlflow evaluacion/resultados/<carpeta>/*.jsonl --historia INV-xx   # Colab o corridas viejas
 ```
 
+- **Dónde quedan los resultados (INV-72):** las corridas del modo real traen respuestas de Vera y resultados de
+  herramientas con datos del negocio, así que el arnés las escribe por defecto en `evidencias/resultados-agente/`
+  (privado, fuera del repositorio), con la misma estructura de carpetas. En `nlp_agent/evaluacion/resultados/` quedan
+  solo las de datos sintéticos y las mediciones de velocidad, y `.gitignore` impide versionar ahí un `*_real*.jsonl`.
+  - Los 82 resultados reales que estaban en el repositorio se pasaron allí el 26-nov-2026. El historial de git todavía
+    los tiene.
+  - El registro busca la línea base de cada conjunto primero en la carpeta privada.
+  - Las pruebas del CI usan copias depuradas de cuatro de ellos (`nlp_agent/tests/datos/resultados/`, hechas con
+  `tests/datos/depurar_resultados.py`): sin el texto, los resultados ni los argumentos, con las mismas métricas.
+  - Las comparaciones guardan la ruta de sus archivos. Si un archivo cambia de carpeta, `comparar --manifiesto --mlflow`
+    pone al día las rutas del mismo run, porque la huella sale del contenido.
+
 - **Dónde verlos:** la interfaz de MLflow 3 puede abrir los experimentos en la vista GenAI, donde están las trazas. Los runs están en «Model training» (selector arriba a la izquierda) o directo en `http://127.0.0.1:5000/#/experiments/<id>/runs`. En «Columns» se agregan las métricas (acierto, herramienta, `acierto_bloque_*`) para compararlas.
 - **Qué trae cada run:**
   - **descripción:** métricas frente a las metas, acierto por bloque, comparación con la línea base, preguntas que fallan, advertencias y cómo reproducirlo;
@@ -246,8 +294,9 @@ python -m evaluacion.registro_mlflow evaluacion/resultados/<carpeta>/*.jsonl --h
   Las líneas base llevan la etiqueta `linea_base` y están en `LINEAS_BASE` de `registro_mlflow.py`. `--actualizar` completa los runs ya registrados.
 - **Secciones documentadas** (`python -m evaluacion.documentar_mlflow`; con `--mlflow` corre solo):
   - **Prompts:** descripción, archivo, commits, huella y alias;
-  - **Datasets:** el v0 y el v1, un registro por pregunta;
-  - **Agent versions:** una versión por modelo, prompt y catálogo, con sus runs y métricas.
+  - **Datasets:** todos los conjuntos con experimento, un registro por pregunta (INV-72; antes, el v0 y el v1);
+  - **Agent versions:** una versión por cada combinación de modelo, prompt, catálogo, código, mejoras y verificación,
+    con sus runs y métricas (ver «Historia del agente»).
 
 - **Trazas (INV-33, M2):** cada pregunta × corrida es una traza ligada a su run: las rondas del modelo (LLM) y las
   llamadas (TOOL) con argumentos y resultado (sin pesos), la calificación de cada criterio como evaluación y lo
@@ -266,12 +315,127 @@ python -m evaluacion.registro_mlflow evaluacion/resultados/<carpeta>/*.jsonl --h
   cifras, las fallas en la nota y el reporte (JUnit, o un resumen de newman sin las respuestas):
 
   ```bash
+  bash scripts/bd/pila_pruebas.sh levantar          # la foto de pruebas (31-dic-2025) en el puerto 8012
   cd nlp_agent
-  python -m evaluacion.pruebas_mlflow --historia INV-33 --api-contenedor inventaio-api --base-url http://localhost:8000
+  INVENTAIO_ESPERAS=../evidencias/esperas/montos_foto_2025-12-31.json python -m evaluacion.pruebas_mlflow --historia INV-33
   ```
+
+  La API y las colecciones van por defecto contra la pila de pruebas. Desde INV-82 los montos en pesos no están en el
+  repositorio: con `INVENTAIO_ESPERAS` se comprueban contra el archivo privado y el run lleva `montos_privados=sí`;
+  sin él, esas verificaciones se saltan.
 - **Prompts:** los usados quedan en el registro de prompts y ligados al run.
 - **Sin duplicados:** registrar dos veces el mismo archivo no lo duplica.
 - **Por qué solo local:** los runs del modo real llevan respuestas con datos reales, así que el registro rechaza servidores que no sean locales (D22, N9). Colab no ve este servidor: sus archivos se registran después.
+
+### Historia del agente (INV-72)
+
+Desde INV-72, MLflow guarda la evolución del agente y no solo sus corridas:
+
+- **Qué es una versión del agente:** el modelo, el prompt, el catálogo, el razonamiento, el código del agente, su
+  conocimiento, las mejoras encendidas y la verificación. Si cambia una de esas partes, es otra versión.
+  - El código se resume en `huella_codigo`, que cubre `agente/` y `herramientas/` (`evaluacion/version_agente.py`) y
+    tiene en cuenta los cambios sin commit.
+  - Las corridas viejas no la guardaron. La toman de su commit, y la etiqueta `huella_codigo_de` dice de cuál y si había
+    cambios sin commit.
+  - El conocimiento se resume en `huella_conocimiento`: el corpus que consulta Vera (`conocimiento/corpus.json`, que se
+    arma desde la guía de uso y el glosario) y el código de la búsqueda (`conocimiento/*.py`). Cambiar la guía cambia
+    lo que Vera responde aunque el código del agente sea el mismo (por ejemplo, la guía sin IVA del PR #82). Desde el
+    1-dic-2026; las corridas anteriores la toman de su commit, como la del código.
+  - `mejoras` es otro parámetro del run: «ninguna» o la lista encendida, por ejemplo `agrupacion`.
+- **Corrida incompleta:** si una corrida se detiene antes de tiempo, queda con `tipo` igual a `incompleta` y no se compara.
+- **Comparaciones (`tipo` igual a `comparacion`):** cada comparación pareada con su base es un run en el experimento de la
+  corrida nueva.
+  - Trae las métricas de las dos corridas, la diferencia con su intervalo, si cumple la regla de no bajar y los enlaces
+    a los dos runs (`compara_base`, `compara_nuevo`).
+  - Con equivalencias, la corrida nueva recibe también `acierto_equivalencias`.
+  - Las comparaciones que decidieron cada historia están en `evaluacion/comparaciones.json`. Cada una usa las
+    equivalencias del commit con que se decidió (`equivalencias_de`).
+- **Evolución (experimento `agente-evolucion`):** un run por versión del agente, en el orden en que se midió por primera
+  vez.
+  - Las métricas son las de cada conjunto (`acierto_v1`, `acierto_inv82`, `acierto_equivalencias_v1`…).
+  - La nota dice qué cambió frente a la versión anterior: las partes de la versión y los commits, los PR y las historias
+    que tocaron el código o el prompt, sacados de git.
+  - Las versiones del agente (Agent versions) de cada experimento llevan su número (`version`) y lo que cambió.
+- **Conjuntos:** se documentan todos los que tienen experimento. Los hechos que están fuera del repositorio (inv82,
+  inv82-b) entran sin cifras en pesos si `INVENTAIO_HECHOS_DIR` los encuentra.
+- **Despliegues (experimento `inventaio-despliegues`):**
+  - un run por cada despliegue de develop a staging que hizo GitHub Actions, con el commit, el PR, la historia, el
+    resultado, el código y el conocimiento del agente desplegado, las mejoras que enciende y las versiones de la
+    evolución que coinciden;
+  - un run por cada prueba de humo del chat (`tipo` igual a `humo-chat`): preguntas al chat desplegado, ligadas al
+    despliegue de su commit, con lo que respondió sin cifras en pesos.
+  - Los despliegues anteriores al trabajo automático (24-nov) se hacían a mano y no aparecen.
+
+```bash
+cd nlp_agent
+export INVENTAIO_HECHOS_DIR=~/InventaIO/evidencias/INV-72-vera     # los hechos de inv82 e inv82-b
+python -m evaluacion.registro_mlflow evaluacion/resultados/*/*.jsonl ../evidencias/resultados-agente/*/*.jsonl \
+    --actualizar                                                    # completa los runs viejos
+python -m evaluacion.comparar --manifiesto --mlflow                 # las comparaciones de cada historia
+python -m evaluacion.documentar_mlflow                              # conjuntos, versiones y evolución
+python -m evaluacion.documentar_mlflow --reconstruir                # si cambia qué cuenta como versión (respaldar antes)
+python -m evaluacion.despliegues_mlflow                             # los despliegues de Actions que falten
+python -m evaluacion.despliegues_mlflow --actualizar                # sus versiones, tras reconstruir la evolución
+INVENTAIO_CLAVES_PRUEBA=~/.config/inventaio/claves-staging.json python -m evaluacion.humo_chat \
+    --url https://<staging> --salida ~/InventaIO/evidencias/humo-chat/<fecha>.json --mlflow --historia INV-xx
+```
+
+Las trazas del chat de staging no llegan aquí: MLflow es local y staging corre en AWS (D22).
+
+## Análisis de ventas (INV-72, recibido de INV-82)
+
+`historial_ventas` responde consultas compuestas en una sola llamada, sobre `GET /api/reportes/ventas/analisis` del Core API.
+El diseño está en `docs/INV-82-requerimientos.md`, secciones 4.4 a 4.8.
+
+- **Cuándo:** con `por`, `y_por`, `anios`, `grupo`, `orden`, `menor_primero` o `comparar`, o por mes, trimestre o año sin
+  `dias`. Sin ellos, la herramienta se comporta como antes: los últimos 30 días, `dias`, el `periodo` solo o las ventanas de 15
+  días hábiles de un producto.
+- **Parámetros:**
+  - `por` y `y_por`: una o dos dimensiones (año, trimestre, mes, sucursal, categoría o producto); `por` acepta también las dos
+    separadas por coma;
+  - `anios`: repite el `periodo` en los últimos N años («los septiembre de los últimos 3 años»). Cada año va en su fila:
+    sin una dimensión de tiempo, el año se agrega primero («por sucursal» pasa a año y sucursal). Con dos dimensiones que no
+    son de tiempo, la llamada se rechaza y el modelo la corrige. Mes y trimestre ya llevan el año;
+  - `grupo`: suma todos los productos que coinciden con `producto`, hasta 50;
+  - `orden` y `menor_primero`: el mayor o el menor primero;
+  - `comparar`: el mismo periodo un año antes y la variación. Con el año como dimensión no se pide: cada año ya se compara
+    con el anterior en las conclusiones, y la comparación del total sumaba todos los años contra todos los corridos uno.
+  - Por producto trae los 20 de mayor venta. No hay `limite`: el catálogo debía seguir dentro del presupuesto de tokens del
+    perfil corto.
+- **Al modelo le llegan `conclusiones` calculadas por el código** sobre las filas devueltas:
+  - el total;
+  - la fila con más y con menos venta y unidades, con su participación;
+  - el mayor y el menor margen;
+  - la variación entre años y, con dos dimensiones, el máximo de cada valor de la otra. Si la otra es mes o trimestre, se
+    compara el mismo periodo entre años («T1: +7,2 % de 2025 a 2026»).
+  - Las ventas sin sucursal asignada cuentan en el total, pero no en esas comparaciones.
+  - Un periodo con ventas en menos del 90 % de sus días (`dias_con_ventas` del Core API) se marca «(parcial)» y tampoco
+    entra en ellas: 2026 hasta septiembre, 2022 sin noviembre ni diciembre y febrero de 2023 con un solo día.
+  - El resultado también trae `historia_desde`, desde cuándo hay datos.
+- **Gráfica:** el tiempo con otra dimensión va en barras agrupadas, o en líneas si son más de 12 meses; una serie en el tiempo,
+  en barras o líneas; una dimensión que no es tiempo, en barras horizontales. Lleva todas las filas; la tabla, hasta 24.
+- **Búsqueda tolerante:** el contexto pide `tolerante=true` a `/api/consulta/productos`. Si el Core API corrige un nombre
+  («arrox» por «arroz»), el resultado trae `busqueda_corregida` y el modelo lo dice.
+- **Bucle y verificador:**
+  - una llamada escrita como texto se reconoce también sin la etiqueta de apertura o como JSON solo;
+  - en la última ronda nunca se muestra: va la respuesta de respaldo;
+  - el verificador pide corregir «no hay datos de años anteriores», o un comienzo posterior («hay datos desde 2024»), cuando
+    la herramienta informó datos desde antes.
+- **Rankings:** `productos_mas_vendidos` solo ordena productos; las sucursales y las categorías van en `historial_ventas` con
+  `por`.
+- **Histórico de un producto:** con el catálogo del análisis, ni el prompt ni la descripción logran que el modelo agrupe por
+  año («histórico de ventas de …» salía por quincenas). Por eso el despliegue enciende la mejora P6 de INV-33
+  (`MEJORAS=agrupacion,reordenar` en los dos compose, en k8s y en `.env.example`; `reordenar` es la búsqueda de la guía
+  adoptada el 2-dic, ver «Conocimiento»): si la pregunta dice «histórico», «por año» o
+  «años» y la llamada no trae agrupación, días, `por` ni `anios`, agrupa por año. El valor por defecto del código sigue
+  siendo `ninguna`.
+- **Respaldo:** si el borrador no pasa la verificación, la respuesta de respaldo empieza con las conclusiones del análisis,
+  calculadas por el código, antes de las primeras filas de cada tabla.
+- **Totales omitidos:** el verificador no pide decir cuántas filas hay en un resultado del análisis: sus conclusiones cubren
+  todas y la tabla del chat ya lo dice.
+- **Evaluación:** el conjunto `inv82` (15 preguntas) y su confirmación `inv82-b` (8, a ciegas) guardan los hechos fuera del
+  repositorio (`INVENTAIO_HECHOS_DIR`). En el v1 y los holdouts, `por` con un periodo vale donde se esperaba `agrupacion` con
+  ese periodo (equivalencia 4 de `evaluacion/equivalencias.py`).
 
 ## Pruebas
 

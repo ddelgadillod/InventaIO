@@ -17,7 +17,7 @@ set -euo pipefail
 
 RAIZ=$(cd "$(dirname "$0")/.." && pwd)
 RED=inventaio-prueba-sse
-NGINX=nginxinc/nginx-unprivileged:1.30-alpine   # la base de frontend/Dockerfile
+NGINX=nginxinc/nginx-unprivileged:1.31-alpine   # la base de frontend/Dockerfile
 TMP=""
 
 limpiar_docker() {

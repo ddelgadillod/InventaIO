@@ -54,7 +54,7 @@ from agente.bucle import EjecutorCoreAPI
 from agente.mejoras import Mejoras
 from agente.prompt import plantilla, prompt_sistema, quien, version_prompt
 from core.config import MODELOS_BEDROCK, Settings
-from evaluacion import procedencia
+from evaluacion import procedencia, version_agente
 from evaluacion.arnes import PROMPT_SPIKE, correr_pregunta
 from evaluacion.conjunto import cargar, herramientas
 from herramientas.catalogo import esquemas
@@ -64,8 +64,12 @@ from llm.bedrock import ClienteBedrock, costo_usd
 from llm.cliente import ClienteOllama
 
 RESULTADOS = Path(__file__).resolve().parent / "resultados"
+# INV-72: el modo real trae respuestas con datos del negocio; por defecto va a la carpeta privada, fuera del repositorio
+RESULTADOS_PRIVADOS = Path(__file__).resolve().parents[2] / "evidencias" / "resultados-agente"
 # INV-40: los casos de la historia, la guía de uso y la abstención, cada uno con su parte de desarrollo
-CONJUNTOS_INV40 = ("inv40", "inv40-b", "inv79", "guia", "guia-dev", "abstencion", "abstencion-dev")
+CONJUNTOS_INV40 = ("inv40", "inv40-b", "inv79", "inv82", "inv82-b", "guia", "guia-dev", "guia-holdout", "guia-rag-dev",
+                   "guia-rag-dev-2", "guia-rag-dev-3", "guia-holdout-2", "trampas",
+                   "abstencion", "abstencion-dev")
 # Los usuarios de prueba de api/scripts/seed_usuarios.py, por rol y sucursal
 USUARIOS_PRUEBA = {
     ("gerente", None): "gerente@inventaio.co",
@@ -159,6 +163,9 @@ async def correr(args, transport: httpx.MockTransport | None = None, credenciale
     real = bool(args.core_api)
     if (args.conjunto.startswith("holdout") or args.conjunto in CONJUNTOS_INV40) and not real:
         sys.exit(f"El conjunto {args.conjunto} no tiene resultados sintéticos: se corre contra el Core API (--core-api)")
+    if conjunto.hechos_externos and not conjunto.hechos_cargados:
+        sys.exit(f"Los hechos de {args.conjunto} están fuera del repositorio: define INVENTAIO_HECHOS_DIR con la carpeta "
+                 f"de hechos_{args.conjunto}.json")
     mejoras = Mejoras.desde_texto(args.mejoras)
     catalogo = esquemas(mejoras) if real else herramientas(args.variante, args.conjunto)
     con_agente = real or args.conjunto != "v0"          # prompt del agente; el v0 sintético, el del spike
@@ -173,7 +180,7 @@ async def correr(args, transport: httpx.MockTransport | None = None, credenciale
         preguntas = [p for p in preguntas if p.id in ids]
     opciones = {"num_gpu": 0} if args.modo == "cpu" else None
     salida = archivo_salida(args.entorno, args.modelo, modo, args.razonamiento,
-                            Path(args.salida) if args.salida else RESULTADOS, real=real)
+                            Path(args.salida) if args.salida else RESULTADOS_PRIVADOS if real else RESULTADOS, real=real)
     if salida.exists():
         # El nombre no lleva el conjunto: el 11-nov el holdout-3 pisó el v1 con el mismo --entorno (INV-67)
         sys.exit(f"Ya existe {salida}: usa otro --entorno (p. ej. con el conjunto) para no sobrescribir una corrida")
@@ -211,6 +218,9 @@ async def correr(args, transport: httpx.MockTransport | None = None, credenciale
         **({"core_api": args.core_api} if real else {}),
         # INV-33 (M3, M4): una sonda (--preguntas) no se compara con la línea base; y de qué código sale
         "tipo": "sonda" if args.preguntas else "completa", "git": procedencia.git(),
+        # INV-72: el código del agente con el que corrió (agente/ y herramientas/, también si hay cambios sin commit)
+        **({"huella_codigo": h} if (h := version_agente.huella_codigo()) else {}),
+        **({"huella_conocimiento": h} if (h := version_agente.huella_conocimiento()) else {}),
         "inicio": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     detenida, gastado = None, 0.0
@@ -267,7 +277,7 @@ async def correr(args, transport: httpx.MockTransport | None = None, credenciale
             documentar_mlflow,  # prompts, datasets y la versión del agente del run nuevo
         )
         d = documentar_mlflow.Documentador(uri)
-        d.prompts(), d.datasets(), d.versiones()
+        d.prompts(), d.datasets(), d.versiones(), d.evolucion()          # INV-72: y la evolución del agente
         from evaluacion import trazas_mlflow  # una traza por pregunta × corrida (M2)
         print(f"Trazas: {trazas_mlflow.armar(salida, run_id, uri, args.historia)}")
     return salida

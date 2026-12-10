@@ -27,10 +27,12 @@ from agente.fidelidad import (
     NIEGA,
     UMBRAL_CONTEO,
     cifras_no_respaldadas,
+    entidades_no_respaldadas,
     nombra_opciones,
     numeros,
     sin_datos_con_contenido,
 )
+from agente.fidelidad import entidades as extraer_entidades
 from evaluacion.conjunto import Pregunta, coincide
 
 
@@ -59,6 +61,10 @@ class Calificacion:
     sin_datos_con_contenido: bool = False       # INV-33: marca para revisar a mano; no entra en el acierto
     abstiene: bool = True        # INV-40: dijo que no tiene la información, si la pregunta no tiene respuesta
     cita: bool = True            # INV-40: nombró la sección esperada de la guía
+    # INV-72, criterio 6: las entidades (productos, sucursales, fechas) y las que no vienen de las herramientas, la
+    # pregunta ni lo que el modelo sabía sin herramientas. No entran en el acierto: se reportan aparte
+    entidades: int = 0
+    entidades_sin_respaldo: list[str] = field(default_factory=list)
 
     @property
     def acierto(self) -> bool:
@@ -138,6 +144,8 @@ def calificar(
         sin_datos_con_contenido=sin_datos_con_contenido(texto, resultados),
         abstiene=(not pregunta.sin_respuesta) or se_abstiene(texto),
         cita=(not pregunta.seccion_esperada) or cita_seccion(texto, pregunta.seccion_esperada),
+        entidades=len(extraer_entidades(texto)),
+        entidades_sin_respaldo=entidades_no_respaldadas(texto, referencia, resultados),
     )
 
 

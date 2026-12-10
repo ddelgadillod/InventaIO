@@ -20,6 +20,9 @@ INV-33: qwen3 a veces escribe la llamada como texto («<tools>{"name": …,
 "arguments": …}</tools>») en lugar de pedirla (3 de 681 respuestas el 21-oct).
 El comienzo de cada ronda se retiene mientras pueda ser esa etiqueta; si lo es,
 la llamada se ejecuta como si hubiera llegado bien y el texto no se muestra.
+INV-72 (de INV-82, H6): también sin la etiqueta de apertura o como el JSON solo, y
+en la última ronda (sin herramientas) una llamada escrita nunca se muestra: va la
+respuesta de respaldo con lo consultado.
 
 INV-33 (§3f, 23-oct): las mejoras de `agente/mejoras.py`, cada una con su
 interruptor: la guarda de argumentos antes de ejecutar (P1, P6), la aclaración
@@ -32,6 +35,7 @@ import json
 import logging
 import re
 import time
+import unicodedata
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
@@ -39,6 +43,7 @@ from typing import Any, Protocol
 from agente import entidades as ent
 from agente.fidelidad import (
     aclaracion_sin_opciones,
+    con_cita,
     fecha_de,
     respaldo,
     respaldo_glosario,
@@ -46,6 +51,7 @@ from agente.fidelidad import (
 from agente.fidelidad import verificar as verificar_respuesta
 from agente.mejoras import (
     CONTINUAR,
+    MARCA_AUTOMATICA,
     Mejoras,
     aclaracion,
     corregir_argumentos,
@@ -64,6 +70,8 @@ from llm.cliente import ClienteLLM, ErrorLLM, LlamadaHerramienta
 MAX_RONDAS = 3
 ETIQUETAS_LLAMADA = ("<tools>", "<tool_call>")
 LLAMADA_EN_TEXTO = re.compile(r"^\s*<(tools|tool_call)>\s*(.*?)\s*</\1>\s*$", re.DOTALL)
+# INV-72 (H6): sin la etiqueta de apertura («{…}</tool_call>»), con solo la de apertura o el JSON solo
+SIN_APERTURA = re.compile(r"^\s*(?:<(?:tools|tool_call)>)?\s*([\[{].*?)\s*(?:</(?:tools|tool_call)>)?\s*$", re.DOTALL)
 MAX_ARGUMENTOS_INVALIDOS = 2
 log = logging.getLogger("nlp_agent.herramientas")
 
@@ -117,7 +125,15 @@ class EjecutorCoreAPI:
         return Preparada(nombre, argumentos, params=p, etiqueta=h.etiqueta(p), lenta=h.lenta(p))
 
     async def ejecutar(self, preparada):
-        return await self._por_nombre[preparada.nombre].ejecutar(self.ctx, preparada.params)
+        antes = dict(self.ctx.correcciones)
+        resultado = await self._por_nombre[preparada.nombre].ejecutar(self.ctx, preparada.params)
+        # INV-72 (de INV-82, D5): si la búsqueda corrigió un nombre mal escrito, el modelo lo dice en la respuesta
+        nuevas = {b: c for b, c in self.ctx.correcciones.items() if antes.get(b) != c}
+        if nuevas and isinstance(resultado.para_modelo, dict):
+            resultado.para_modelo["busqueda_corregida"] = (
+                "; ".join(f"«{b}» no está en el catálogo: se buscó «{c}»" for b, c in nuevas.items())
+                + ". Dilo en la respuesta.")
+        return resultado
 
 
 @dataclass
@@ -133,6 +149,7 @@ class Resumen:
     llamadas: list[dict] = field(default_factory=list)       # {ronda, herramienta, argumentos}
     resultados: list[Any] = field(default_factory=list)      # lo que leyó el modelo, en orden
     llamadas_en_texto: int = 0       # INV-33: llamadas que el modelo escribió como texto y se recuperaron
+    guia_por_codigo: bool = False    # INV-72: preguntó por Vera sin consultar y el código consultó la guía
     fechas_datos: list[str] = field(default_factory=list)
     # INV-33 (Z1, Z4, Z9, Z11, Z14): solo con `verificar`
     datos: list[dict] = field(default_factory=list)          # las tablas de `data`, para la respuesta de respaldo
@@ -149,12 +166,33 @@ class Resumen:
     entidades: str = ""              # alternativa 1: lo que se detectó en la pregunta y se le entregó al modelo
 
 
+GUIA = "buscar_en_glosario"
+# INV-72: la pregunta nombra a Vera o le pregunta si recuerda. «¿Puedes…?» queda fuera: lo usan también las preguntas
+# de datos del conjunto de 61 y de los holdouts
+SOBRE_VERA = re.compile(r"\bvera\b|\b(?:recuerdas|te acuerdas|se acuerda)\b")
+
+
+def ultima_pregunta(mensajes: list[dict]) -> str:
+    """La última pregunta del usuario tal como la escribió, sin los mensajes automáticos del bucle."""
+    return next((m["content"] for m in reversed(mensajes) if m.get("role") == "user" and isinstance(m.get("content"), str)
+                 and not m["content"].startswith(MARCA_AUTOMATICA)), "")
+
+
+def sobre_vera(pregunta: str) -> bool:
+    t = "".join(c for c in unicodedata.normalize("NFKD", (pregunta or "").lower()) if not unicodedata.combining(c))
+    return bool(SOBRE_VERA.search(t))
+
+
 def llamadas_en_texto(texto: str) -> list[LlamadaHerramienta] | None:
-    """Las llamadas que el modelo escribió como texto, o None si el texto no es solo eso."""
+    """Las llamadas que el modelo escribió como texto, o None si el texto no es solo eso. INV-72 (H6): con las dos
+    etiquetas, con una sola o sin ninguna (el JSON solo)."""
     m = LLAMADA_EN_TEXTO.match(texto)
-    if not m:
+    if m:
+        cuerpo = m.group(2)
+    elif m := SIN_APERTURA.match(texto):
+        cuerpo = m.group(1)
+    else:
         return None
-    cuerpo = m.group(2)
     try:
         objetos = json.loads(cuerpo)
     except json.JSONDecodeError:
@@ -181,7 +219,8 @@ def llamadas_en_texto(texto: str) -> list[LlamadaHerramienta] | None:
 
 def _puede_ser_llamada(texto: str) -> bool:
     t = texto.lstrip()
-    return not t or any(e.startswith(t) or t.startswith(e) for e in ETIQUETAS_LLAMADA)
+    # INV-72 (H6): una respuesta normal no empieza con «{» ni «[»; el JSON de una llamada sí
+    return not t or t[0] in "{[" or any(e.startswith(t) or t.startswith(e) for e in ETIQUETAS_LLAMADA)
 
 
 def _sugerencias(resumen: "Resumen") -> list[str]:
@@ -274,6 +313,9 @@ async def responder(
     contexto = "\n".join(m["content"] for m in mensajes if m.get("role") in ("system", "user", "assistant")
                          and isinstance(m.get("content"), str))       # la conversación: lo que el modelo ya sabía
     texto_u = texto_usuario(mensajes)
+    pregunta = ultima_pregunta(mensajes)
+    if isinstance(getattr(ejecutor, "ctx", None), Contexto):
+        ejecutor.ctx.pregunta = pregunta          # INV-72: la búsqueda en la guía usa también la pregunta
     entidades, fecha = None, None
     if mejoras.entidades and isinstance(getattr(ejecutor, "ctx", None), Contexto):
         # Alternativa 1: lo que la pregunta nombra (sucursal, categoría, periodo), detectado con datos del catálogo
@@ -288,7 +330,8 @@ async def responder(
     for ronda in range(1, max_rondas + 3):
         con_herramientas = ronda <= max_rondas and invalidas < MAX_ARGUMENTOS_INVALIDOS
         llamadas, texto, cerrada = [], "", False
-        retenido = con_herramientas or verificar      # el comienzo, mientras pueda ser una llamada escrita; todo, si se verifica
+        # El comienzo, mientras pueda ser una llamada escrita (INV-72: también en la última ronda); todo, si se verifica
+        retenido = True
         extra = {"razonar": True} if razonar else {}  # P7: solo la ronda del reintento
         razonar = False
         fragmentos = llm.chat_stream(mensajes, opciones, ejecutor.catalogo if con_herramientas else None, **extra).__aiter__()
@@ -320,9 +363,25 @@ async def responder(
             llamadas, texto = escritas, ""
             resumen.llamadas_en_texto += len(escritas)
             log.info("llamada escrita como texto request_id=%s nombres=%s", request_id, [x.nombre for x in escritas])
+        elif retenido and texto and not con_herramientas and llamadas_en_texto(texto):
+            # INV-72 (H6): en la última ronda ya no se puede consultar: la llamada escrita no llega al usuario
+            resumen.llamadas_en_texto += 1
+            resumen.borrador, resumen.respaldo, resumen.sugerencias = texto, True, []
+            resumen.fidelidad = "respaldo" if verificar else resumen.fidelidad
+            log.info("llamada escrita en la ultima ronda request_id=%s", request_id)
+            for evento in _emitir(resumen, respaldo(resumen.datos, fecha_de(resumen.resultados), resumen.resultados)):
+                yield evento
+            return
         elif retenido and texto and not verificar:
             resumen.texto += texto
             yield "token", {"texto": texto}
+        if (verificar and texto and con_herramientas and not llamadas and not resumen.llamadas
+                and sobre_vera(pregunta) and GUIA in {h["function"]["name"] for h in ejecutor.catalogo}):
+            # INV-72 (decisión del usuario del 1-dic): preguntó por Vera y respondió de memoria; se consulta la guía
+            # antes de responder, como si el modelo la hubiera pedido. La respuesta retenida no llega al usuario
+            llamadas, texto = [LlamadaHerramienta(nombre=GUIA, argumentos={"consulta": pregunta})], ""
+            resumen.guia_por_codigo = True
+            log.info("guia por codigo request_id=%s", request_id)
         if not llamadas or not con_herramientas:
             resumen.sugerencias = _sugerencias(resumen)
             if not verificar:
@@ -366,7 +425,9 @@ async def responder(
             else:
                 resumen.fidelidad, resumen.respaldo, resumen.sugerencias = "respaldo", True, []
                 final = ((mejoras.glosario and not resumen.datos and respaldo_glosario(resumen.resultados))
-                         or respaldo(resumen.datos, fecha_de(resumen.resultados)))
+                         or respaldo(resumen.datos, fecha_de(resumen.resultados), resumen.resultados))
+            # INV-72: la respuesta de uso termina con la sección de la guía que trajo la búsqueda
+            final = con_cita(final, resumen.resultados)
             log.info("fidelidad request_id=%s resultado=%s cifras_sin_respaldo=%d", request_id, resumen.fidelidad,
                      resumen.cifras_sin_respaldo)
             for evento in _emitir(resumen, final):

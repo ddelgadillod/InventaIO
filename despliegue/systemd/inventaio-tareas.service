@@ -1,0 +1,23 @@
+# InventAI/o — La corrida de la máquina de tareas en cada arranque (INV-69, scripts/tareas/corrida.sh). La instala
+# despliegue/preparar_tareas.sh. EventBridge enciende la máquina los lunes; al terminar, la apaga, salvo que exista
+# /opt/inventaio/tareas/no-apagar (para trabajar en ella a mano). Ver qué hizo: journalctl -u inventaio-tareas
+[Unit]
+Description=InventAI/o: corrida semanal de la maquina de tareas
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=ec2-user
+SupplementaryGroups=docker
+Environment=HOME=/home/ec2-user
+# Las tareas al día con develop antes de leer el script; el código del ETL y del modelo es el de producción (paso 1)
+ExecStartPre=-/usr/bin/git -C /opt/inventaio/repo pull --ff-only --quiet
+ExecStart=/bin/bash /opt/inventaio/repo/scripts/tareas/corrida.sh
+# Corre aunque la corrida falle o pase su tiempo: la máquina no se queda encendida
+ExecStopPost=+/bin/sh -c '[ -e /opt/inventaio/tareas/no-apagar ] || /usr/bin/systemctl poweroff'
+TimeoutStartSec=3h
+
+[Install]
+WantedBy=multi-user.target

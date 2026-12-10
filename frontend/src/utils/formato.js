@@ -57,6 +57,17 @@ export function fmtFecha(iso) {
   return `${Number(dia)} ${MESES[Number(mes) - 1]} ${anio}`
 }
 
+// Un instante (fecha HTTP o ISO) en hora de Colombia: "3 dic 2026, 16:20" (INV-70, lo guardado sin conexión)
+export function fmtFechaHora(valor) {
+  const fecha = valor ? new Date(valor) : null
+  if (!fecha || Number.isNaN(fecha.getTime())) return null
+  const partes = Object.fromEntries(new Intl.DateTimeFormat('es-CO', {
+    timeZone: 'America/Bogota', year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(fecha).map(p => [p.type, p.value]))
+  return `${Number(partes.day)} ${MESES[Number(partes.month) - 1]} ${partes.year}, ${partes.hour}:${partes.minute}`
+}
+
 // Período de los reportes según la agrupación: "2025-12-31" → "31 dic",
 // "2025-W49" → "Sem 49 2025", "2025-12" → "dic 2025"
 export function fmtPeriodo(periodo) {

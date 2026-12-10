@@ -9,6 +9,7 @@ del CI. Requerimientos y decisiones (D1 a D20) en `docs/INV-24-requerimientos.md
 | --- | --- | --- |
 | `ci.yml` (CI) | PR y push a `develop` y `main` | Calidad del código sin datos reales |
 | `images.yml` (Imágenes) | PR y push a `develop` y `main`, etiquetas `vX.Y.Z`, lunes a las 6:00 (Bogotá) y a demanda | Imágenes de producción: build, Trivy, verificación, publicación en GHCR |
+| `desplegar.yml` (Desplegar) | Lo llama «Imágenes» después de publicar en `develop`; a mano con un tag cuando llegue a `main` | Despliegue en staging por Session Manager, con humo y vuelta al tag anterior (sección «Despliegue automático») |
 | Dependabot (`.github/dependabot.yml`) | Lunes a las 6:00 (Bogotá) | PR agrupados hacia `develop` con las actualizaciones de acciones, pip, npm y Docker |
 
 **Jobs de calidad (`ci.yml`)**
@@ -20,6 +21,7 @@ del CI. Requerimientos y decisiones (D1 a D20) en `docs/INV-24-requerimientos.md
 | ETL (ruff + pytest) | ruff; pytest, con cobertura mínima de 40 %; pip-audit |
 | Base de datos (migración y validación) | `scripts/bd/probar.sh` contra un Postgres 16 efímero: `init.sql` dos veces sin cambios de esquema, datos sintéticos, volcar, restaurar, validar y detectar una fila alterada (INV-34) |
 | Build frontend (Vite) | ESLint; Vitest con cobertura mínima de 80 %; `npm audit` de producción; build |
+| Infraestructura (OpenTofu) | `tofu fmt -check` y `tofu validate` de `infra/staging`, con los proveedores del archivo de bloqueo y sin credenciales. El plan y la aplicación se corren en CloudShell (`infra/README.md`) |
 
 **ESLint.** `npm run lint` da 0 errores y 3 avisos conocidos, los tres de `src/hooks/useConsulta.js` (`react-hooks/refs`, `react-hooks/set-state-in-effect` y `react-hooks/exhaustive-deps`). Es el hook de todas las consultas y lo cubren pruebas de tiempos y cancelación, así que su refactor queda pendiente. El CI falla con los errores y reporta los avisos.
 
@@ -29,8 +31,10 @@ del CI. Requerimientos y decisiones (D1 a D20) en `docs/INV-24-requerimientos.md
 | --- | --- | --- |
 | Imagen api, Imagen ml-service, Imagen nlp-agent e Imagen web | Build; Trivy falla con CRITICAL que tengan corrección y deja los HIGH en el resumen | PR y push |
 | Imágenes sanas (docker-compose.verify.yml) | Las cuatro arrancan sanas, sin root, y Nginx pasa `/api` al Core API | PR y push |
+| Kubernetes (k3d) | kubeconform sobre las variantes de `k8s/`, y `k8s/probar_k3d.sh` con las cuatro imágenes en un clúster k3s: Pod Security, reglas de red, la cabecera secreta de Caddy, la IP del visitante, la migración, Redis con AOF y el humo sin cuenta. No detiene la publicación hasta el corte de staging a k3s (fase 5 del plan) | PR y push |
 | Publicar … | GHCR con los tags de abajo; es el único job con `packages: write` | Push a `develop` o `main` y etiquetas |
 | Escaneo semanal … | Trivy sobre las imágenes publicadas en `develop` | Lunes y a demanda |
+| Desplegar staging | Llama a `desplegar.yml` con el commit publicado | Push a `develop`, después de publicar |
 
 Las cuatro imágenes se publican como `ghcr.io/ddelgadillod/inventaio-{api,ml-service,nlp-agent,web}`, con estos tags:
 - `sha-<7 caracteres>` siempre;
@@ -94,14 +98,41 @@ eso el CI no corre 73 pruebas: 56 de `api` (marca `integracion`) y 17 de
 encima del 80 %. Se corren en local antes de cada merge a `develop`; la
 plantilla de PR tiene la casilla.
 
+**Contra qué foto.** Estas pruebas esperan la foto de la configuración por defecto del ETL: ventas 2022-2025 e
+inventario al 31-dic-2025, con la venta sin IVA desde INV-82. La base local de operación tiene otra foto, así que se
+corren contra la pila de pruebas, con su propia base (`inventaio_dic2025`), su API en el puerto 8012 y su ML Service
+en el 8013:
+
 ```bash
-docker compose exec api pytest                                                # 210
-(cd ml_service && POSTGRES_HOST=localhost ~/venvs/inventaio/bin/python -m pytest)  # 191 y 1 saltada
-npx newman run api/tests/postman/INV-25.postman_collection.json --timeout-request 120000
-npx newman run api/tests/postman/INV-26-fix.postman_collection.json
+bash scripts/bd/pila_pruebas.sh construir     # una vez: el ETL por defecto en una carpeta aparte y su carga
+bash scripts/bd/pila_pruebas.sh levantar      # los dos contenedores, con los usuarios de prueba
+```
+
+**Montos privados.** Los montos en pesos de la bodega no van al repositorio, que es público. Las pruebas los comparan
+entre rutas (por ejemplo, el total del administrador de bodega con las ventas del mes del gerente) y, si
+`INVENTAIO_ESPERAS` apunta al archivo privado (en local, `evidencias/esperas/montos_foto_2025-12-31.json`), también
+contra sus valores. Sin él, esas verificaciones se saltan. El archivo es un JSON plano: `valorizado_principal`,
+`ventas_mes_red`, `ventas_mes_principal` y `ventas_mes_licores`, más la foto y la fecha en que se obtuvo.
+
+```bash
+M=evidencias/esperas/montos_foto_2025-12-31.json
+docker cp $M inventaio-api-dic2025:/tmp/esperas.json
+docker exec -e INVENTAIO_ESPERAS=/tmp/esperas.json inventaio-api-dic2025 python -m pytest
+(cd ml_service && POSTGRES_HOST=localhost POSTGRES_DB=inventaio_dic2025 ~/venvs/inventaio/bin/python -m pytest)
+python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps({'values': [{'key': k, 'value': str(v)} \
+  for k, v in d.items() if isinstance(v, (int, float))]}))" $M > /tmp/montos.postman_environment.json
+npx newman run api/tests/postman/INV-25.postman_collection.json --env-var baseUrl=http://127.0.0.1:8012 \
+  -e /tmp/montos.postman_environment.json --timeout-request 120000
+npx newman run api/tests/postman/INV-26-fix.postman_collection.json --env-var baseUrl=http://127.0.0.1:8012 \
+  -e /tmp/montos.postman_environment.json
 for t in consulta inventario alertas reportes recomendaciones; do bash api/tests/test_$t.sh; done
 ```
 
+Lo mismo, registrado en MLflow: `INVENTAIO_ESPERAS=… python -m evaluacion.pruebas_mlflow` (ver docs/NLP-AGENT.md),
+que va por defecto contra la pila de pruebas.
+
+Los scripts `api/tests/test_*.sh` van por defecto contra la pila de pruebas; `BASE` cambia la dirección de la API y
+`ML`, en test_recomendaciones.sh, la del ML Service.
 `api/tests/test_auth.sh` cambia contraseñas: no correrlo sobre una base compartida.
 
 ## Dependencias
@@ -140,7 +171,7 @@ vuelve a fallar hasta que alguien la revise.
 | `api` | `python:3.11-slim` | 10001 | 8000 | El target `prod` es el de por defecto. El `dev`, que usa el compose de desarrollo, agrega `requirements-dev.txt` |
 | `ml-service` | `python:3.11-slim` | 10001 | 8001 | Los modelos van dentro. Llegan por el contexto adicional `models`, y el build falla si no coinciden con `models/SHA256SUMS` |
 | `nlp-agent` | `python:3.11-slim` | 10001 | 8002 | Interno: no publica puerto. Su `HEALTHCHECK` es `/health`, que no consulta Ollama; `/ready` sí (INV-30) |
-| `web` | `nginxinc/nginx-unprivileged:1.30-alpine` | 101 | 8080 | Sin root no se puede abrir el 80. En el compose de producción no publica puertos: le llega Caddy, que pone el TLS (INV-34) |
+| `web` | `nginxinc/nginx-unprivileged:1.31-alpine` (mainline, temporal) | 101 | 8080 | Sin root no se puede abrir el 80. En el compose de producción no publica puertos: le llega Caddy, que pone el TLS (INV-34) |
 
 Las de producción:
 - no llevan pruebas, pip, setuptools ni wheel;
@@ -179,7 +210,10 @@ Esto no vive en el código: se hace una vez en GitHub, al integrar INV-24. **Hec
      - Imagen ml-service
      - Imagen web
      - Imágenes sanas (docker-compose.verify.yml)
-     - NLP Agent (ruff + pytest) e Imagen nlp-agent: **pendientes** (INV-30). Se suman a mano después de su primera corrida en `develop`, antes del release de la v2.0.0
+     - NLP Agent (ruff + pytest)
+     - Imagen nlp-agent
+
+     Los dos del agente (INV-30) se sumaron el 24 de noviembre de 2026, después de v3.0.0: desde entonces son 10 checks.
    - Sin lista de bypass.
    - El buscador de checks solo muestra los que corrieron en el repositorio en la última semana.
 
@@ -198,12 +232,13 @@ Así se agregó el agente de PLN (`nlp-agent`, INV-30):
 1. **Dockerfile:** sin root, con `HEALTHCHECK` y sin herramientas de prueba en la imagen final.
 2. **`images.yml`:** una fila en la lista `servicios`.
 3. **`docker-compose.verify.yml`:** el servicio, y su comprobación en el job `verificar`. Si el servicio valida secretos al arrancar, como el Core API y el ML Service (INV-66), corre allí con `ENTORNO: staging` y secretos de mentira.
-4. **Si es Python:**
+4. **Kubernetes:** su Deployment y su Service en `k8s/base`, sus reglas de red en `k8s/base/red.yaml`, la imagen en `images` de la base y de `k8s/overlays/ci`, su build en el job `kubernetes` de `images.yml` y su nombre en `SERVICIOS` de `scripts/desplegar.sh` y de `k8s/probar_k3d.sh`.
+5. **Si es Python:**
    - un job en `ci.yml` como el de ML Service;
    - un `requirements.txt` congelado y un `.coveragerc` con su umbral;
    - su carpeta en `src` de `ruff.toml`;
    - en Dependabot, su carpeta en `pip` y `docker`.
-5. **Ollama:** no se construye; se usa la imagen oficial con tag fijo.
+6. **Ollama:** no se construye; se usa la imagen oficial con tag fijo.
 
 ## Despliegue a staging
 
@@ -218,6 +253,37 @@ Paso a paso en la consola y en la instancia: `docs/INV-34-guia-staging.md`. En l
 **Pruebas de humo:** HTTP redirige a HTTPS con un certificado válido; `/` trae HSTS y CSP; `/api/health`, la versión y el commit del tag; login de la cuenta de humo; sucursales; alertas con IA; una pregunta a Vera que termina en `done`; y un 404 del api. Solo imprimen nombres y resultados.
 
 **Costo mensual** (us-east-2): encendida todo el mes, ~US$37 (t3.medium US$0,0416 por hora, disco de 30 GB US$2,40 e IP elástica US$3,65); apagada, ~US$6. Bedrock, ~US$0,0011 por pregunta. El dominio no se cobra en AWS.
+
+## Despliegue automático (fase 1 de `docs/INFRA-k3s-serverless-requerimientos.md`)
+
+Cada push a `develop` termina desplegado en staging, sin entrar a la instancia:
+
+```
+push a develop ─▶ Imágenes: build, Trivy, verificación, publicación de sha-xxxxxxx
+                    └─▶ Desplegar staging (desplegar.yml, entorno «staging» de GitHub)
+                          OIDC → rol inventaio-gha-staging → Session Manager: documento inventaio-desplegar
+                          → en la instancia, como ec2-user: git pull y scripts/desplegar.sh sha-xxxxxxx en k3s
+                            (desde el corte de la fase 5), o scripts/desplegar_staging.sh en compose
+                          → humo; si falla, vuelve solo al tag anterior
+                          → GitHub recibe solo el código de salida: 0 desplegado, 1 volvió al anterior, 2 no tocó nada
+                    └─▶ Web en S3 y CloudFront (fase 4): la web de la imagen del tag, si el ambiente ya tiene infra/
+                    └─▶ Verificación pública: /api/health responde con el commit del tag
+```
+
+- **Credenciales:** ninguna llave de AWS en GitHub. El entorno «staging» guarda en el secreto `AWS_ROL_DESPLIEGUE` el ARN del rol, que no es una llave pero lleva el número de la cuenta. El rol confía solo en `repo:ddelgadillod/InventaIO:environment:staging` y solo puede mandar el documento `inventaio-desplegar` a las máquinas con la etiqueta `Ambiente=staging`.
+- **Lo que se publica:** el registro de Actions es público. Muestra el tag, el resultado y la duración, con el id de la máquina oculto. La salida del script, que nombra datos del negocio, queda en Session Manager → Run Command, con el comentario «GitHub Actions <id de la corrida>».
+- **Máquina apagada:** el trabajo avisa y no falla, y la web se publica igual. En k3s, la máquina se pone al día con develop al encender (`scripts/al_dia.sh`). En compose, ese tag se despliega a mano o con el próximo push.
+- **Web en S3 (fase 4):** se saca de la imagen `web` del tag y se sube al bucket del ambiente, que sale de Parameter Store (`bucket-web` y `distribucion-web`), igual que la distribución que se invalida.
+  - Lo de `assets/` se guarda un año; el resto se revisa en cada visita.
+  - Al final comprueba que CloudFront sirva el `index.html` recién subido.
+  - Si el despliegue en la máquina falló, la web no cambia.
+  - Mientras el ambiente no tenga `infra/` aplicado, el paso no hace nada.
+- **Uno a la vez:** un despliegue por ambiente. Si llegan varios mientras corre uno, solo queda el último.
+- **Una máquina por ambiente:** si dos llevan la misma etiqueta `Ambiente`, por ejemplo a mitad del corte, el trabajo se detiene sin desplegar en ninguna.
+- **Pausar los despliegues,** por ejemplo durante una prueba de carga: en el entorno «staging» de GitHub, activar «Required reviewers». Cada despliegue queda esperando una aprobación.
+- **Lo crea en AWS** `despliegue/aws/fase1_despliegue_automatico.sh`, en CloudShell: el presupuesto mensual, el proveedor OIDC, el rol, el documento y las etiquetas de la instancia. Es idempotente.
+- **Por qué no es un workflow aparte con `workflow_run`:** ese evento solo corre el archivo que está en `main`, y `main` cambia solo con cada release.
+- **`secrets: inherit`:** el trabajo `desplegar-staging` se lo pasa a `desplegar.yml`. Un workflow reutilizable no recibe secretos si no se le pasan, ni siquiera los del entorno que declara su propio trabajo. La primera corrida, el 25-nov, falló por eso: la acción de AWS no tenía rol que asumir. Si el secreto falta, ahora el paso «Rol del entorno» lo dice con claridad.
 
 ## Contrato con INV-34
 
@@ -235,5 +301,5 @@ Paso a paso en la consola y en la instancia: `docs/INV-34-guia-staging.md`. En l
 | Usuarios | `python -m scripts.seed_usuarios --nube` en el contenedor `api`: una clave aleatoria por usuario, mostrada una sola vez. Sin `--nube`, el seed de `admin123` se niega a correr fuera de desarrollo |
 | Cabeceras | `frontend/nginx/cabeceras-seguridad.conf`, que Nginx pone también detrás de Caddy: CSP completa con `'self'` (INV-68), nosniff, sin iframes y HSTS, que rige desde que haya TLS |
 | Versión en la interfaz | La imagen web recibe `ARG VITE_COMMIT` (INV-68): la barra superior y el login muestran `v<package.json> · <commit>`. `images.yml` le pasa el commit, y también al api, que lo devuelve en `commit` de `/api/health` (INV-34, B17) |
-| Despliegue | En staging, a mano desde Session Manager con `scripts/desplegar_staging.sh`: por tag, con pruebas de humo y reversa (INV-34, C6; sección siguiente). El despliegue desde GitHub Actions, con un rol de IAM por OIDC y aprobación manual, queda para INV-69 |
+| Despliegue | En staging, automático en cada push a `develop` (sección «Despliegue automático»), o a mano desde Session Manager con `scripts/desplegar_staging.sh`: por tag, con pruebas de humo y reversa (INV-34, C6). Producción, por tag `vX.Y.Z` y con aprobación manual, en la fase 6 del mismo plan |
 | OIDC | El repositorio es anterior al 15 de julio de 2026 y conserva el claim `sub` clásico (`repo:ddelgadillod/InventaIO:…`), salvo que se active el formato nuevo o se renombre |

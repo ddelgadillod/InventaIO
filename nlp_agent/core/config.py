@@ -12,7 +12,7 @@ from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
 # La versión del producto (desde v2.1.0 es la misma en todos los servicios): scripts/version.py
-VERSION = "3.0.0"
+VERSION = "4.0.0"
 
 # INV-67 (B5): Qwen3-32B en Bedrock. El id cambia con la superficie (B6): bedrock-runtime rechaza el
 # corto con «The provided model identifier is invalid» (sonda del 11-nov)
@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     BEDROCK_PRECIO_SALIDA: float = 0.60
     # B14: campos que se agregan a cada petición (p. ej. para apagar el razonamiento si la sonda lo ve)
     BEDROCK_CUERPO_EXTRA: dict = {}
+    # INV-72 (docs/INV-72-rag-hibrido.md, sección 3.5): si Titan no responde en este tiempo, la búsqueda de la guía
+    # queda con el BM25 solo. Dentro de AWS, Titan tarda unos 100 ms; desde el equipo local, de 0,3 a 4 s
+    EMBEDDINGS_ESPERA_S: float = 2.0
 
     @model_validator(mode="after")
     def _modelo_del_proveedor(self):

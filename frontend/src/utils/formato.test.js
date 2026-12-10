@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmtCantidad, fmtCantidadConUnidad, fmtConteo, fmtDecimal, fmtFecha, fmtMonedaCorta, fmtNumero } from './formato'
+import { fmtCantidad, fmtCantidadConUnidad, fmtConteo, fmtDecimal, fmtFecha, fmtFechaHora, fmtMonedaCorta, fmtNumero } from './formato'
 import {
   COBERTURA_SIN_VENTAS, etiquetaDe, etiquetaTipoAlerta, nombreSerieVentas, nombreUbicacion, RAMAS_MODELO, textoCobertura,
   textoUnidadVenta,
@@ -35,7 +35,7 @@ describe('formato.js', () => {
   })
 
   it('moneda corta igual a la del Dashboard de Release 1', () => {
-    expect([fmtMonedaCorta(737879055.35), fmtMonedaCorta(56756.2), fmtMonedaCorta(850)]).toEqual(['$737.9M', '$57K', '$850'])
+    expect([fmtMonedaCorta(612345678.9), fmtMonedaCorta(45678.9), fmtMonedaCorta(850)]).toEqual(['$612.3M', '$46K', '$850'])
   })
 
   it('fechas ISO sin pasar por la zona horaria', () => {
@@ -73,5 +73,13 @@ describe('etiquetas.js', () => {
       .toEqual(['—', 'Sin ventas', '5,3 d'])
     // Más de 999 días es una cobertura real (vende muy poco), no el centinela
     expect(textoCobertura(1972.5, 282)).toBe('1.972,5 d')
+  })
+})
+
+describe('fmtFechaHora (INV-70)', () => {
+  it('una fecha HTTP o ISO en hora de Colombia; sin fecha válida, null', () => {
+    expect(fmtFechaHora('Wed, 03 Dec 2026 21:20:00 GMT')).toBe('3 dic 2026, 16:20')
+    expect(fmtFechaHora('2026-12-04T02:05:00Z')).toBe('3 dic 2026, 21:05')
+    expect([fmtFechaHora(null), fmtFechaHora(''), fmtFechaHora('no es fecha')]).toEqual([null, null, null])
   })
 })

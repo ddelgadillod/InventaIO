@@ -25,6 +25,9 @@ INV-40 (decisión 4) agrega tres reglas que también piden reintento, y activa l
   haber consultado ninguna herramienta. Las frases fijas de permiso, alcance e instrucciones no cuentan.
 - **Cita inventada (ronda de ajuste del 18-nov):** la respuesta nombra una sección de la guía («sección 8.3»,
   «Guía de uso, 12.7») que no vino en los fragmentos consultados, o sin haber consultado la guía.
+- **Niega la historia (INV-72, de INV-82, H4):** la respuesta dice que no hay datos de años o meses anteriores (o que
+  solo hay datos de un periodo) y una herramienta informó ventas desde antes del periodo consultado (`historia_desde`).
+  La corrección dice desde cuándo hay datos.
 - **«La mayoría» sobre una muestra (hallazgo H14):** la respuesta dice «la mayoría», «casi todos» o «más de la
   mitad» y lo único que vio fue una lista parcial (`total` mayor que `mostrando`) sin un resumen global.
 
@@ -122,12 +125,118 @@ def cifras_no_respaldadas(texto: str, contexto: str, resultados: list[Any], porc
             if not all(v <= UMBRAL_CONTEO for v in lecturas(m.group())) and not lecturas(m.group()) & validas]
 
 
+# --- INV-72, criterio 6 (docs/VERA-ALUCINACION-Y-METRICAS.md, sección 6, fase 3): las entidades respaldadas ---
+# Cada código o nombre de producto, sucursal o fecha que aparece en la respuesta debe venir de una herramienta, de la
+# pregunta o de las instrucciones de Vera (que nombran las sucursales del rol). Los nombres de productos y sucursales
+# se escriben en mayúsculas en los datos; las siglas de la aplicación no son entidades
+SIGLAS = frozenset("""IA OK API INV CSV IVA UTC PDF SKU ID URL ML GR KG KL UND CC UNID MA DIA SI NO PWA SUS AWS""".split())
+MESES_NUMERO = {m: n for n, m in enumerate(("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+                                     "septiembre", "octubre", "noviembre", "diciembre"), 1)}
+_MES = "(" + "|".join(MESES_NUMERO) + "|setiembre)"
+CODIGO_PRODUCTO = re.compile(r"\bP\d{2,6}\b")
+# Una palabra en mayúsculas no puede seguir en minúscula («LA 21. Por…» no es «LA 21. P») y una cifra con separador de
+# miles corta el nombre («PRINCIPAL 1.308 unidades»): los tamaños de los productos no lo llevan («2000 ML», «* 900»)
+_PALABRA = r"[A-ZÁÉÍÓÚÑ0-9+][A-ZÁÉÍÓÚÑ0-9+./]*(?![a-záéíóúñ])"
+MAYUSCULAS = re.compile(r"(?<![\wÁÉÍÓÚÑ])[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9+]+(?![a-záéíóúñ])(?:[ \t]*\*?[ \t]*(?!\d{1,3}(?:[.,]\d{3})+\b)"
+                        + _PALABRA + ")*")
+FECHA_LARGA = re.compile(r"\b(\d{1,2}) de " + _MES + r" de (\d{4})\b", re.I)
+FECHA_ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+MES_ANIO = re.compile(r"(?<!\d de )\b" + _MES + r" (?:de|del) (\d{4})\b", re.I)
+# Las herramientas escriben el mes abreviado: «2 ene a 16 ene 2025», «dic 2024» (falsos positivos del 2-dic)
+ABREVIADOS = {m[:3]: n for m, n in MESES_NUMERO.items()} | {"set": 9}
+FECHA_CORTA = re.compile(r"\b(?:(\d{1,2}) )?(" + "|".join(ABREVIADOS) + r")\.? (?:de )?(\d{4})\b", re.I)
+# Sin año y la hora del día (2-dic): en el saludo, Vera escribía «Hoy, 15 de octubre, … a las 10:00 AM» sin consultar
+# nada, y el verificador no lo veía
+DIA_MES = re.compile(r"\b(\d{1,2}) de " + _MES + r"\b(?!,? (?:de|del) \d{4})", re.I)
+HORA = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)(?:\s?(?:[ap]\.?\s?m\.?)(?!\w))?", re.I)
+
+
+def _compacto(texto: str) -> str:
+    """Mayúsculas, sin tildes y solo letras y dígitos: «AC DIANA * 900» y «AC DIANA *900» son lo mismo."""
+    return re.sub(r"[^A-Z0-9]", "", unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().upper())
+
+
+def _mes(nombre: str) -> int:
+    return MESES_NUMERO.get(nombre.lower().replace("setiembre", "septiembre"), 0)
+
+
+def _fechas(texto: str) -> set[str]:
+    """Las fechas que aparecen en un texto, en ISO: las completas y, como «AAAA-MM», los meses."""
+    salida = {f"{a}-{m}-{d}" for a, m, d in FECHA_ISO.findall(texto)}
+    salida |= {f"{a}-{m}" for a, m, _ in FECHA_ISO.findall(texto)}
+    salida |= {m.group(0)[:7] for m in re.finditer(r"\b\d{4}-\d{2}\b", texto)}
+    for d, mes, a in FECHA_LARGA.findall(texto):
+        salida |= {f"{a}-{_mes(mes):02d}-{int(d):02d}", f"{a}-{_mes(mes):02d}"}
+    for mes, a in MES_ANIO.findall(texto):
+        salida.add(f"{a}-{_mes(mes):02d}")
+    for d, mes, a in FECHA_CORTA.findall(texto):
+        n = ABREVIADOS[mes.lower()]
+        salida.add(f"{a}-{n:02d}")
+        if d:
+            salida.add(f"{a}-{n:02d}-{int(d):02d}")
+    return salida
+
+
+def entidades(texto: str) -> list[tuple[str, str]]:
+    """Las entidades de la respuesta: (tipo, texto) con tipo «codigo», «nombre» o «fecha»."""
+    salida = [("codigo", m) for m in CODIGO_PRODUCTO.findall(texto)]
+    for m in MAYUSCULAS.finditer(texto):
+        nombre = m.group(0).strip(" *.,/")
+        palabras = nombre.split()
+        if CODIGO_PRODUCTO.fullmatch(nombre) or (len(palabras) == 1 and (nombre in SIGLAS or len(nombre) < 4)):
+            continue
+        salida.append(("nombre", nombre))
+    for m in FECHA_LARGA.finditer(texto):
+        salida.append(("fecha", m.group(0)))
+    for m in FECHA_ISO.finditer(texto):
+        salida.append(("fecha", m.group(0)))
+    for m in MES_ANIO.finditer(texto):
+        salida.append(("fecha", m.group(0)))
+    for m in DIA_MES.finditer(texto):
+        salida.append(("dia_mes", m.group(0)))
+    for m in HORA.finditer(texto):
+        salida.append(("hora", m.group(0)))
+    return salida
+
+
+def entidades_no_respaldadas(texto: str, contexto: str, resultados: list[Any]) -> list[str]:
+    """Las entidades de la respuesta que no vienen de las herramientas, la pregunta ni las instrucciones (`contexto`)."""
+    fuente = contexto + "\n" + json.dumps(resultados, ensure_ascii=False, default=str)
+    compacta, fechas = _compacto(fuente), _fechas(fuente)
+    malas = []
+    palabras_fuente = set(re.findall(r"[a-záéíóúñ]+|\d{4}", fuente.lower()))
+    for tipo, valor in entidades(texto):
+        if tipo == "fecha":
+            iso = _fechas(valor)
+            ok = bool(iso & fechas)
+            m = MES_ANIO.fullmatch(valor.strip())
+            if not ok and m:
+                # «diciembre de 2025» cuando la herramienta trae el periodo «diciembre» y el año 2025 por separado
+                mes, anio = m.group(1).lower(), m.group(2)
+                ok = anio in palabras_fuente and (mes in palabras_fuente or mes[:3] in palabras_fuente)
+        elif tipo == "dia_mes":
+            # El mismo día y mes en cualquier fecha de la fuente, o la frase tal cual (la pregunta, las instrucciones)
+            m = DIA_MES.fullmatch(valor)
+            fin = f"-{_mes(m.group(2)):02d}-{int(m.group(1)):02d}"
+            ok = valor.lower() in fuente.lower() or any(f.endswith(fin) for f in fechas)
+        elif tipo == "hora":
+            m = HORA.match(valor)
+            ok = f"{int(m.group(1)):02d}:{m.group(2)}" in fuente or f"{int(m.group(1))}:{m.group(2)}" in fuente
+        else:
+            ok = _compacto(valor) in compacta
+        if not ok:
+            malas.append(valor)
+    return malas
+
+
 def totales_omitidos(texto: str, resultados: list[Any]) -> list[int]:
-    """Los `total` de resultados recortados (total > lo mostrado) que la respuesta no dice."""
+    """Los `total` de resultados recortados (total > lo mostrado) que la respuesta no dice. INV-72: no en el análisis de
+    ventas, cuyas `conclusiones` cubren todas las filas y cuya tabla en el chat ya dice cuántas hay (inv82-b-05: pedir
+    «55 en total» llevaba a respuestas que solo hablaban de la cuenta)."""
     dichas = set().union(*numeros(texto)) if numeros(texto) else set()
     faltan = []
     for r in resultados:
-        if not isinstance(r, dict) or not isinstance(r.get("total"), int):
+        if not isinstance(r, dict) or not isinstance(r.get("total"), int) or "conclusiones" in r:
             continue
         mostrado = r.get("mostrando", len(r["filas"]) if isinstance(r.get("filas"), list) else r["total"])
         if r["total"] > mostrado and float(r["total"]) not in dichas:
@@ -206,6 +315,23 @@ CUANTIFICADOR = re.compile(r"\b(la mayoria|la mayor parte|casi todos|casi todas|
                            r"practicamente todos|practicamente todas)\b")
 RESUMEN_GLOBAL = ("global", "por_tipo", "por_urgencia", "por_estado", "suma_por_sucursal")
 CITA_SECCION = re.compile(r"(?:secci[oó]n|gu[ií]a de uso|cap[ií]tulo)[^.\n\d]{0,25}?(\d{1,2}\.\d{1,2})(?![\d.,]\d)", re.IGNORECASE)
+# INV-72 (H4): «no hay datos de años anteriores», «solo tengo información de septiembre de 2026»
+NIEGA_HISTORIA = (
+    re.compile(r"\bno (hay|tengo|tenemos|existen?|cuento con|dispongo de|se (tienen|encuentran|registran|encontraron))\b"
+               r"[^.]{0,60}?\b(anos? (anteriores|previos|pasados)|meses (anteriores|previos)|periodos? anteriores|historic\w*|"
+               r"antes de)\b"),
+    re.compile(r"\b(solo|unicamente) (hay|tengo|tenemos|existen?|se tienen|dispongo de|cuento con) (datos|informacion|"
+               r"registros|ventas)\b"),
+    re.compile(r"\b(sin|no hay) (datos|informacion|registros) historic\w*"),
+)
+# INV-72 (inv82-15): el comienzo de los datos dicho con un año («hay datos de ventas desde 2024», «registros desde 2024»)
+_DESDE_AÑO = r"[^.]{0,40}?\bdesde (?:el )?(?:\d{1,2} de )?(?:[a-z]+ de )?(20\d\d)\b"
+AFIRMA_DESDE = (
+    re.compile(r"\b(?:hay|tenemos|tengo|existen?|se tienen|cuento con|contamos con|se registran) (?:datos|registros?|"
+               r"informacion|ventas)\b" + _DESDE_AÑO),
+    re.compile(r"\b(?:datos|registros?|informacion|historial) (?:de ventas )?(?:disponibles? )?desde (?:el )?"
+               r"(?:\d{1,2} de )?(?:[a-z]+ de )?(20\d\d)\b"),
+)
 NO_HAY_DATOS = ("no hay datos", "no tengo esa informacion", "no tengo informacion", "fuera de lo que puedo consultar",
                 "no tienes permiso", "no puedo dar informacion")
 
@@ -249,6 +375,22 @@ def cuantificador_sobre_muestra(texto: str, resultados: list[Any]) -> bool:
     return bool(parciales) and not con_resumen
 
 
+def niega_historia(texto: str, resultados: list[Any]) -> str | None:
+    """INV-72 (H4): la fecha desde la que hay datos, si la respuesta niega los periodos anteriores y una herramienta
+    informó ventas desde antes de lo que consultó; None si no."""
+    t = _normal(texto)
+    if any(r.search(t) for r in NIEGA_HISTORIA):
+        antes = [r["historia_desde"] for r in resultados if isinstance(r, dict) and r.get("historia_desde")
+                 and r.get("periodo_desde") and str(r["historia_desde"]) < str(r["periodo_desde"])]
+        return min(antes) if antes else None
+    # inv82-15: «hay datos de ventas desde 2024» cuando hay desde 2022 (deducido de los años que consultó)
+    dichos = [int(m.group(1)) for r in AFIRMA_DESDE for m in r.finditer(t)]
+    historia = [str(r["historia_desde"]) for r in resultados if isinstance(r, dict) and r.get("historia_desde")]
+    if dichos and historia and min(dichos) > int(min(historia)[:4]):
+        return min(historia)
+    return None
+
+
 def vacio(resultado: Any) -> bool:
     """Una herramienta que respondió sin datos: el glosario sin resultados, un producto que no existe, una lista vacía."""
     if not isinstance(resultado, dict) or "error" in resultado:
@@ -275,6 +417,7 @@ class Verificacion:
     niega_sin_consultar: bool = False         # INV-40, INV-77
     cuantificador_sobre_muestra: bool = False  # INV-40, H14
     cita_inventada: bool = False              # INV-40, ronda de ajuste
+    niega_historia: str | None = None         # INV-72 (H4): desde cuándo hay datos, si la respuesta lo niega
 
     @property
     def ok(self) -> bool:
@@ -282,7 +425,7 @@ class Verificacion:
         reintento."""
         return not (self.cifras_sin_respaldo or self.totales_omitidos or self.sin_datos_con_contenido
                     or self.etiquetas_sin_consultar or self.niega_sin_consultar or self.cuantificador_sobre_muestra
-                    or self.cita_inventada)
+                    or self.cita_inventada or self.niega_historia)
 
     def correccion(self) -> str:
         """Lo que se le pide al modelo en el reintento (Z4)."""
@@ -308,6 +451,10 @@ class Verificacion:
         if self.cita_inventada:
             partes.append("citaste una sección de la guía que no trajo la búsqueda; consulta buscar_en_glosario y cita solo "
                           "la sección que traiga, o no cites ninguna")
+        if self.niega_historia:
+            partes.append(f"dijiste que no hay datos de periodos anteriores, o que empiezan después, pero hay ventas desde el "
+                          f"{escrita(self.niega_historia)}; consulta historial_ventas con anios o por anio y responde con "
+                          "lo que traiga")
         if self.cuantificador_sobre_muestra:
             partes.append("dijiste «la mayoría» o «casi todos» mirando solo una parte de la lista; di cuántos son de los "
                           "que se muestran y el total, o consulta el resumen")
@@ -333,12 +480,35 @@ def verificar(texto: str, contexto: str, resultados: list[Any], sin_datos: bool 
                         etiquetas_sin_consultar=reglas_inv40 and etiquetas_sin_consultar(texto, resultados),
                         niega_sin_consultar=reglas_inv40 and niega_sin_consultar(texto, resultados),
                         cuantificador_sobre_muestra=reglas_inv40 and cuantificador_sobre_muestra(texto, resultados),
-                        cita_inventada=reglas_inv40 and cita_inventada(texto, resultados))
+                        cita_inventada=reglas_inv40 and cita_inventada(texto, resultados),
+                        niega_historia=niega_historia(texto, resultados) if reglas_inv40 else None)
 
 
 INICIO_RESPALDO = "No pude redactar una respuesta verificada; estos son los datos consultados:"
 INICIO_GLOSARIO = "Esto dice el glosario del negocio:"
 MAX_CARACTERES_GLOSARIO = 700
+
+
+NUMERO_SECCION = re.compile(r"(?<![\d.])(\d{1,2}\.\d{1,2})(?![\d])")
+
+
+def con_cita(texto: str, resultados: list[Any]) -> str:
+    """INV-72 (decisión del usuario del 1-dic): si la búsqueda trajo fragmentos de la guía de uso y la respuesta no
+    nombra ninguna de sus secciones, termina con la línea de la fuente del primero («Fuente: Guía de uso, sección …»).
+    Si la respuesta dice que no tiene la información, no se agrega nada."""
+    citas = [f for r in resultados if isinstance(r, dict) and r.get("resultado") == "encontrado"
+             for f in r.get("fragmentos") or [] if isinstance(f, dict) and f.get("cita") and f.get("seccion")]
+    if not citas or _sin_informacion(texto):
+        return texto
+    nombradas = set(NUMERO_SECCION.findall(texto))
+    if any(m.group(1) in nombradas for f in citas if (m := NUMERO_SECCION.search(f["seccion"]))):
+        return texto
+    return f"{texto.rstrip()}\n\n{citas[0]['cita']}"
+
+
+def _sin_informacion(texto: str) -> bool:
+    t = _normal(texto)
+    return any(frase in t for frase in NO_HAY_DATOS)
 
 
 def respaldo_glosario(resultados: list[Any]) -> str | None:
@@ -353,15 +523,20 @@ def respaldo_glosario(resultados: list[Any]) -> str | None:
             return f"{INICIO_GLOSARIO}\n\n**{f['titulo']}.** {texto}\n\nFuente: {f['fuente']}."
     return None
 SIN_DATOS = "No hay datos para esa pregunta en el sistema."
-MAX_TABLAS_RESPALDO, MAX_FILAS_RESPALDO = 3, 5
+MAX_TABLAS_RESPALDO, MAX_FILAS_RESPALDO, MAX_CONCLUSIONES_RESPALDO = 3, 5, 8
 
 
-def respaldo(datos: list[dict], fecha: str | None) -> str:
+def respaldo(datos: list[dict], fecha: str | None, resultados: list[Any] | None = None) -> str:
     """La respuesta de respaldo (Z9): solo con las tablas que devolvieron las herramientas (`Resultado.data`), con
-    su total, las primeras filas con sus unidades y la fecha. Sin datos (cifras inventadas sin consultar), lo dice."""
+    su total, las primeras filas con sus unidades y la fecha. Sin datos (cifras inventadas sin consultar), lo dice.
+    INV-72 (inv82-09, D4): primero las conclusiones del análisis de ventas, calculadas por el código sobre todas las
+    filas; sin ellas, el respaldo perdía la variación entre años y las filas que no caben en las primeras 5."""
     if not datos:
         return SIN_DATOS
     partes = [INICIO_RESPALDO]
+    conclusiones = [c for r in resultados or [] if isinstance(r, dict) for c in r.get("conclusiones") or []]
+    if conclusiones:
+        partes.append("\n" + "\n".join(f"- {c}" for c in conclusiones[:MAX_CONCLUSIONES_RESPALDO]))
     for d in datos[:MAX_TABLAS_RESPALDO]:
         filas = d.get("filas") or []
         total = d.get("total", len(filas))

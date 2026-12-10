@@ -52,6 +52,8 @@ class Mejoras:
     totales: bool = False
     busqueda: bool = False
     entidades: bool = False          # alternativa 1 (24-oct): agente/entidades.py
+    hibrida: bool = False            # INV-72: búsqueda híbrida de la guía (docs/INV-72-rag-hibrido.md)
+    reordenar: bool = False          # INV-72, tercera ronda: Qwen reordena la híbrida y decide si algo responde
     # Los cambios del 23-oct que no tenían interruptor (P5 cobertura en el pronóstico, P6 destino y origen, la
     # ambigüedad del inventario y la oferta de P3 en el prompt). Las corridas del 23 y 24-oct los tenían siempre
     catalogo: bool = False
@@ -193,7 +195,7 @@ def corregir_argumentos(herramienta: str, argumentos: dict, texto: str, filtros:
             del nuevos[nombre]
             correcciones.append(f"categoria={valor} (la pregunta no la nombra)")
     if (agrupacion and herramienta == "historial_ventas" and not nuevos.get("agrupacion") and not nuevos.get("dias")
-            and HISTORICO.search(texto)):
+            and not nuevos.get("por") and not nuevos.get("anios") and HISTORICO.search(texto)):
         nuevos["agrupacion"] = "trimestre" if "trimestr" in texto else "anio"
         correcciones.append(f"agrupacion={nuevos['agrupacion']} (la pregunta pide el histórico)")
     return nuevos, correcciones

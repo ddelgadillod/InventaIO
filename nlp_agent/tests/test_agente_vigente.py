@@ -55,3 +55,16 @@ def test_los_campos_ocultos_se_rechazan(ctx):
 if __name__ == "__main__":                       # regenera la foto vigente tras un cambio deliberado
     ARCHIVO.write_text(json.dumps(foto(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     sys.exit(0)
+
+
+def test_el_despliegue_enciende_agrupacion_y_reordenar():
+    """INV-72: el chat desplegado enciende P6 («histórico» → por año; formulario del 26-nov) y el reordenamiento de la
+    búsqueda de la guía con Qwen (tercera ronda, adoptado el 2-dic: docs/INV-72-rag-hibrido-resultados.md); el código,
+    ninguna."""
+    raiz = Path(__file__).resolve().parents[2]
+    for archivo, linea in (("docker-compose.yml", "MEJORAS: ${MEJORAS:-agrupacion,reordenar}"),
+                           ("docker-compose.prod.yml", "MEJORAS: ${MEJORAS:-agrupacion,reordenar}"),
+                           ("k8s/base/kustomization.yaml", "- MEJORAS=agrupacion,reordenar"),
+                           (".env.example", "MEJORAS=agrupacion,reordenar")):
+        assert linea in (raiz / archivo).read_text(encoding="utf-8"), archivo
+    assert Mejoras.desde_texto("agrupacion,reordenar") == Mejoras(agrupacion=True, reordenar=True)

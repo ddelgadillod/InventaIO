@@ -1,10 +1,10 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { setTokens } from './api/client'
-import { simularApi, textoSSE, USUARIOS } from './test/utils'
+import { simularApi, simularConexion, textoSSE, USUARIOS } from './test/utils'
 import { FLUJO_ALERTAS } from './test/vera'
 import { VERSION_TEXTO } from './version'
 // Las vistas se cargan con lazy (A11); importarlas antes evita que la prueba
@@ -146,5 +146,32 @@ describe('App con la sesión real', () => {
     render(<MemoryRouter initialEntries={['/inventario']}><App /></MemoryRouter>)
     expect(await screen.findByPlaceholderText('tucorreo@inventaio.co')).toBeInTheDocument()
     expect(document.title).toBe('Iniciar sesión · InventAI/o')
+  })
+})
+
+describe('App sin conexión (INV-70)', () => {
+  it('el Dashboard y las Alertas siguen; los demás módulos quedan desactivados y Vera lo dice', async () => {
+    abrir(USUARIOS.gerente, '/dashboard')
+    await screen.findByRole('heading', { name: 'Dashboard' })
+    act(() => simularConexion(false))
+    const botones = Object.fromEntries(within(screen.getByRole('navigation')).getAllByRole('button')
+      .map(b => [b.textContent.replace('Requiere conexión', ''), b]))
+    expect(botones.Dashboard).toBeEnabled()
+    expect(botones.Alertas).toBeEnabled()
+    for (const modulo of ['Inventario', 'Reportes', 'Predicciones', 'Recomendaciones']) {
+      expect(botones[modulo]).toBeDisabled()
+      expect(botones[modulo]).toHaveTextContent('Requiere conexión')
+    }
+    expect(screen.getByText(/^Sin conexión$/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Vera necesita conexión' })).toBeDisabled()
+    expect(screen.getByText('Vera necesita conexión')).toBeInTheDocument()
+    act(() => simularConexion(true))
+    expect(screen.getByRole('button', { name: 'Abrir el chat con Vera' })).toBeEnabled()
+  })
+
+  it('un módulo que necesita los datos al día lo explica y lleva al Dashboard', async () => {
+    simularConexion(false)
+    abrir(USUARIOS.adminPrincipal, '/inventario')
+    expect(await screen.findByRole('heading', { name: 'Inventario requiere conexión' })).toBeInTheDocument()
   })
 })

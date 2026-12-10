@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { getAlertas, getAlertasML, getAlertasResumen, getCategorias } from '../api/client'
 import { useSucursal } from '../hooks/useSucursal'
 import { useConsulta } from '../hooks/useConsulta'
+import useConexion from '../hooks/useConexion'
 import SucursalSelector from '../components/SucursalSelector'
 import EstadoConsulta from '../components/EstadoConsulta'
 import DistintivoBodega from '../components/DistintivoBodega'
@@ -41,6 +42,7 @@ export default function Alertas() {
   // Cambiar un filtro vuelve a la primera página
   const filtrar = setter => valor => { setter(valor); setPagina(1) }
   const enReglas = vista === 'reglas'
+  const { enLinea } = useConexion()
 
   const lista = useConsulta(
     op => getAlertas({ tipo: filtroTipo, urgencia: filtroUrgencia, sucursalId, page: pagina, pageSize: POR_PAGINA }, op),
@@ -113,8 +115,16 @@ export default function Alertas() {
         </div>
       )}
 
+      {/* INV-70: «Con IA» no se guarda para usar sin conexión: depende del pronóstico, que se calcula en el servidor */}
+      {!enReglas && !enLinea && (
+        <div role="tabpanel" aria-label="Alertas con IA" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="font-semibold">La pestaña «Con IA» necesita conexión</p>
+          <p className="text-xs mt-1">Sin conexión están las alertas por reglas, con los datos guardados.</p>
+        </div>
+      )}
+
       {/* Montada siempre para conservar sus filtros al cambiar de pestaña; consulta solo si está abierta */}
-      <AlertasIA activo={!enReglas} sucursalId={sucursalId} recargas={recargasIA} />
+      <AlertasIA activo={!enReglas && enLinea} sucursalId={sucursalId} recargas={recargasIA} />
     </div>
   )
 }

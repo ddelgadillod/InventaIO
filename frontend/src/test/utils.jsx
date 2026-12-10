@@ -11,6 +11,9 @@
  *
  * Para el chat (INV-35), { sse: [fragmento, ...] } responde un flujo SSE que
  * entrega los fragmentos tal cual, en orden; textoSSE() arma el texto de los eventos.
+ *
+ * Sin conexión (INV-70): simularConexion(false) cambia navigator.onLine y avisa con el evento
+ * «offline»; setup.js la devuelve a la normalidad después de cada prueba.
  */
 import { render } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
@@ -108,4 +111,10 @@ export function flujoDe(fragmentos) {
       control.close()
     },
   })
+}
+
+// INV-70: navigator.onLine y el evento que avisa del cambio
+export function simularConexion(enLinea) {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => enLinea })
+  window.dispatchEvent(new Event(enLinea ? 'online' : 'offline'))
 }

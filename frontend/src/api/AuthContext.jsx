@@ -13,8 +13,26 @@ export function AuthProvider({ children }) {
     if (!getTokens().access) return
     getProfile()
       .then(setUser)
-      .catch(() => clearTokens())
+      // INV-70: sin red (estado 0) la sesión se conserva. Con el perfil guardado por el service worker se entra igual,
+      // y si no hay nada guardado se pide entrar cuando vuelva la red. Solo una respuesta del servidor la borra
+      .catch(err => { if (err?.status !== 0) clearTokens() })
       .finally(() => setLoading(false))
+  }, [])
+
+  // INV-70: al volver la red se valida la sesión con el servidor (un 401 sin renovación posible lleva al login)
+  useEffect(() => {
+    const alVolver = () => {
+      if (!getTokens().access) return
+      getProfile()
+        .then(setUser)
+        .catch(err => {
+          if (err?.status === 0) return
+          clearTokens()
+          setUser(null)
+        })
+    }
+    window.addEventListener('online', alVolver)
+    return () => window.removeEventListener('online', alVolver)
   }, [])
 
   const loginSuccess = (userData) => {
