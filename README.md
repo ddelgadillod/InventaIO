@@ -213,4 +213,6 @@ Universidad del Valle — 2026
 
 ## Licencia
 
-Este proyecto es parte de un trabajo académico de maestría. Todos los derechos reservados.
+El código fuente se distribuye bajo la [Licencia Apache 2.0](LICENSE). El proyecto es parte de un trabajo académico de maestría de la Universidad del Valle.
+
+No forman parte de la licencia, y conservan todos los derechos reservados, los datos del distribuidor y lo que se derivó de ellos: los modelos entrenados de `models/`, los archivos de datos de `etl_real/`, la carpeta `evidencias/` y los resultados que muestran los cuadernos de `notebooks/`. El detalle está en [NOTICE](NOTICE).
