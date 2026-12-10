@@ -1,0 +1,18 @@
+# La máquina de tareas (INV-69): el ETL, el reentrenamiento, MLflow y la deriva. La instala despliegue/preparar_tareas.sh
+# en /opt/inventaio/tareas/venv, y corrida.sh la pone al día si este archivo cambia.
+#
+# El modelo, con las mismas versiones del servicio de pronóstico (ml_service/requirements.txt): un candidato entrenado
+# aquí debe cargar igual allá. Si Dependabot cambia una de esas, se cambia también aquí.
+lightgbm==4.7.0
+numpy==2.4.6
+pandas==3.1.1
+scikit-learn==1.9.1
+scipy==1.17.1
+joblib==1.6.0
+# El ETL (etl_real/requirements.txt)
+openpyxl==3.1.5
+psycopg2-binary==2.9.13
+# MLflow, con los artefactos en S3 (boto3). MLflow 3.17.2 trae su pyarrow (menor que 26): por eso no se incluye
+# ml_service/requirements.txt, que fija la 26.0.1
+mlflow==3.17.2
+boto3==1.44.22

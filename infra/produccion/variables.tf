@@ -28,3 +28,22 @@ variable "bucket_volcados" {
   description = "El bucket del traslado de la base (guía de staging, §0): de ahí sale el volcado de la bodega"
   type        = string
 }
+
+# ── La máquina de tareas (tareas.tf) ────────────────
+variable "tipo_tareas" {
+  description = "La máquina de tareas: t3.medium, porque el reentrenamiento llega a 1,74 GiB (medido el 9-dic)"
+  type        = string
+  default     = "t3.medium"
+}
+
+variable "horario_tareas" {
+  description = "Cuándo se enciende la máquina de tareas (EventBridge Scheduler, hora de Bogotá): los lunes a las 6:00"
+  type        = string
+  default     = "cron(0 6 ? * MON *)"
+}
+
+variable "tareas_activas" {
+  description = "false apaga el horario: la máquina de tareas solo corre a mano"
+  type        = bool
+  default     = true
+}
