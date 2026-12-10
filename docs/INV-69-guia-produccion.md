@@ -7,7 +7,7 @@ Producción corre con la misma receta de staging: k3s en una EC2, la web en S3 c
 
 La infraestructura se crea con `infra/README.md`, en la sección «Producción». Esta guía sigue desde ahí.
 
-**Costo estimado:** ~US$58 a 61 al mes, con la máquina de tareas.
+**Costo estimado:** ~US$57 a 59 al mes, con la máquina de tareas.
 
 | Dónde | Qué |
 | --- | --- |
@@ -20,6 +20,14 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
 
 **Antes:** la infraestructura aplicada, con los pasos 1 a 8 de `infra/README.md`, y este PR integrado en `develop`.
 
+0. **El chequeo de salud, solo si la máquina se preparó antes del 10-dic-2026.** El temporizador `inventaio-salud` llegó después de su primer arranque. En la máquina:
+   ```bash
+   sudo -u ec2-user git -C /opt/inventaio/repo pull --ff-only --quiet
+   sudo install -m 644 /opt/inventaio/repo/despliegue/systemd/inventaio-salud.{service,timer} /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now inventaio-salud.timer
+   systemctl list-timers inventaio-salud.timer
+   ```
+   Hasta el primer despliegue, `journalctl -u inventaio-salud` muestra que `/api/health` no responde y la alarma de salud sigue en ALARM: es lo esperado.
 1. **La aplicación, sin humo.** Todavía no hay bodega ni usuarios, así que va con el tag del último commit de `develop`, cuyas imágenes ya están en GHCR. En la máquina:
    ```bash
    bash /opt/inventaio/repo/scripts/desplegar.sh sha-<7 caracteres> --primera-vez
@@ -114,7 +122,7 @@ Todas avisan al correo de los avisos, salvo el presupuesto, que avisa directo.
 
 - **La máquina:** chequeo del sistema (AWS la recupera), chequeo de la instancia (la reinicia), CPU, créditos cobrados, memoria y disco.
 - **La RDS:** menos de 2 GB libres, CPU por encima del 80 % y memoria baja.
-- **La salud:** `/api/health` no responde desde Route 53 durante 3 minutos. Está en N. Virginia, con su propia suscripción.
+- **La salud:** `/api/health` no responde por CloudFront durante 3 minutos, o la máquina deja de reportarlo. Lo pide la propia máquina cada minuto (`scripts/salud_publica.sh`, temporizador `inventaio-salud`). Para ver sus fallas: `journalctl -u inventaio-salud`.
 - **El presupuesto:** `inventaio-mensual`, al 50, 80 y 100 % del gasto y al 100 % del pronóstico.
 
 **Probar la alarma de salud** (caso de prueba «Alarma»). Se hace fuera del horario de uso, porque las personas ven errores mientras dura:

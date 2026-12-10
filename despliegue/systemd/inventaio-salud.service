@@ -1,0 +1,14 @@
+# InventAI/o — Chequeo de salud de producción por CloudFront (INV-69, scripts/salud_publica.sh). Lo corre cada minuto
+# inventaio-salud.timer; lo instala despliegue/preparar_k3s.sh solo en producción. Ver qué hizo: journalctl -u inventaio-salud
+[Unit]
+Description=InventAI/o: chequeo de salud por CloudFront
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ec2-user
+Environment=HOME=/home/ec2-user
+ExecStart=/bin/bash /opt/inventaio/repo/scripts/salud_publica.sh
+# Menos de un minuto: una corrida nunca se monta sobre la siguiente
+TimeoutStartSec=50s

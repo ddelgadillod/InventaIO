@@ -1,7 +1,7 @@
 # ── Avisos por correo (P14) ─────────────────────────
 # Las alarmas de la máquina; la memoria y el disco los publica el agente de CloudWatch (despliegue/preparar_k3s.sh).
-# Sin datos (la máquina de staging apagada de noche) no cuentan como falla. El chequeo de salud de Route 53 y las
-# alarmas de RDS y de CloudFront llegan con producción (fase 6)
+# Sin datos (la máquina de staging apagada de noche) no cuentan como falla. El chequeo de salud y las alarmas de RDS
+# llegan con producción (infra/produccion)
 
 resource "aws_sns_topic" "avisos" {
   name = "${local.nombre}-avisos"

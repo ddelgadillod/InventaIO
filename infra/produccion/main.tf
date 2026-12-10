@@ -36,18 +36,6 @@ provider "aws" {
   }
 }
 
-# Las métricas de los chequeos de Route 53 solo existen en N. Virginia: su alarma y su tema de SNS van allí (salud.tf)
-provider "aws" {
-  alias  = "virginia"
-  region = "us-east-1"
-  default_tags {
-    tags = {
-      Proyecto = "inventaio"
-      Ambiente = "produccion"
-    }
-  }
-}
-
 module "ambiente" {
   source = "../modulos/ambiente"
 

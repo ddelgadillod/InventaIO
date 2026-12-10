@@ -141,10 +141,10 @@ Mueve los despliegues automáticos a la máquina nueva. La de compose queda cong
 
 Es el mismo módulo de staging, siempre encendido y protegido contra el borrado. Le suma:
 - **La bodega en RDS** (`bd.tf`): PostgreSQL 16 en db.t4g.micro, cifrado, sin acceso público y solo desde la máquina. Tiene copias de 7 días con restauración a un punto en el tiempo, protección contra el borrado y tres alarmas: espacio, CPU y memoria. La clave del usuario va a Parameter Store, donde la lee el despliegue.
-- **El chequeo de salud** (`salud.tf`): Route 53 pide `/api/health` por CloudFront cada 30 s. Si falla durante 3 minutos, llega un correo. Su alarma vive en N. Virginia, con su propia confirmación de correo.
+- **El chequeo de salud** (`salud.tf`): la propia máquina pide `/api/health` por CloudFront cada minuto (`scripts/salud_publica.sh`) y publica el resultado en CloudWatch, en Ohio. Si falla durante 3 minutos, o si deja de reportar porque la máquina se cayó, llega un correo al mismo tema de los avisos. El primer diseño usaba Route 53, pero sus métricas solo existen en N. Virginia y la política de la organización de la cuenta no deja crear recursos allí.
 - **La máquina de tareas** (`tareas.tf`), la parte de MLOps: una t3.medium que EventBridge enciende los lunes. Valida el ETL, reentrena con MLflow y mide la deriva, y se apaga sola. Va sin NAT: subred pública sin puertos de entrada y S3 por el punto de acceso gratuito de la VPC. Su bucket es `inventaio-produccion-tareas-…`. La operación está en `docs/INV-69-guia-produccion.md`, sección 6.
 
-**Costo estimado de producción:** ~US$58 a 61 al mes. La máquina cuesta ~30, la RDS ~14, el chequeo de salud ~1,5 a 3, la máquina de tareas ~2, y el resto, la IP, el disco y las alarmas.
+**Costo estimado de producción:** ~US$57 a 59 al mes. La máquina cuesta ~30, la RDS ~14, la máquina de tareas ~2, el chequeo de salud menos de 1, y el resto, la IP, el disco y las alarmas.
 
 **Antes:** el PR de producción integrado en `develop`.
 
@@ -168,7 +168,7 @@ Es el mismo módulo de staging, siempre encendido y protegido contra el borrado.
    - El plan debe decir `0 to change, 0 to destroy`: todo es nuevo. Pégame solo la línea que empieza con `Plan:`.
    - La aplicación tarda unos 15 minutos, por la RDS y CloudFront.
 5. **Salidas y DuckDNS:** `bash despliegue/aws/tofu.sh produccion output`. Pon `ip_elastica` como IP de `inventaio-origen-prod` en DuckDNS. `url_publica` es la dirección de producción.
-6. **Correos:** acepta las dos suscripciones de AWS Notifications, la de los avisos (Ohio) y la de la salud (N. Virginia). La alarma de salud avisa hasta el primer despliegue: es lo esperado, porque todavía no hay aplicación.
+6. **Correo:** acepta la suscripción de AWS Notifications de los avisos. La alarma de salud avisa hasta el primer despliegue: es lo esperado, porque todavía no hay aplicación.
 7. **GitHub:** Settings → Environments → New environment → `produccion`.
    - **Required reviewers:** tú.
    - **Deployment branches and tags:** «Selected branches and tags», con una regla de etiqueta `v*.*.*`.
