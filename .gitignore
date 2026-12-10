@@ -64,3 +64,6 @@ infra/**/*.auto.tfvars
 # INV-72: los resultados del modo real del agente traen respuestas con datos del negocio. Van en
 # evidencias/resultados-agente (privado), que es donde los escribe el arnés por defecto
 nlp_agent/evaluacion/resultados/**/*_real*.jsonl
+
+# El zip del validador de la entrada, que arma OpenTofu en cada plan (infra/produccion/validador.tf)
+infra/**/.build/

@@ -187,6 +187,18 @@ Es la parte de MLOps de la propuesta de la Actividad 15 del Taller 3. Se sumó a
    rm /opt/inventaio/tareas/no-apagar && sudo systemctl poweroff
    ```
 
+**El validador de la entrada** (`scripts/tareas/validar_entrada.py`, una Lambda: `infra/produccion/validador.tf`) revisa los cuatro archivos el día que se suben, sin esperar al lunes.
+- **Cuándo corre:** lo dispara cada archivo que llega a `entrada/`. Valida una sola vez, cuando ya están los cuatro y el evento es del último que llegó.
+- **Qué revisa:**
+  - que `entrada.json` traiga la fecha del inventario;
+  - que `sucursales.csv` no tenga terminales vacíos ni repetidos;
+  - que `inventario.xlsx` tenga la hoja «Hoja1» con su encabezado en la fila 4;
+  - que `ventas.csv` tenga las columnas que usa el ETL, fechas legibles y montos numéricos.
+- **Errores y avisos:** son errores lo que haría fallar el ETL o lo dejaría con datos equivocados. Son avisos lo que el ETL descarta solo, las ventas posteriores a la foto del inventario y los terminales sin sucursal.
+- **El resultado:** queda en `validacion/<fecha>.json` y `validacion/ultima.json`, y llega por correo («InventAI/o: entrada validada» o «… con errores»). Trae la misma huella de la entrada que la corrida, para cruzar los dos correos.
+- **Sus registros:** CloudWatch → `/aws/lambda/inventaio-produccion-validador`.
+- **En local:** `python scripts/tareas/validar_entrada.py <carpeta con los cuatro archivos>`.
+
 **MLflow** vive en la máquina de tareas. Para verlo:
 - se enciende la máquina con `no-apagar`, como arriba;
 - desde CloudShell, se abre el túnel:
@@ -211,4 +223,4 @@ El registro se copia a S3 después de cada corrida (`mlflow/registro/`), y los a
 | 5. Alarmas y presupuesto | La sección 4 |
 | 6. Humo y casos críticos en producción | El humo de cada despliegue y `verificar_produccion.py` (paso 6) |
 | 7. (S) Recargar la bodega conserva los usuarios | `restaurar_staging.sh --recargar`, que usa `recargar.sh` (INV-82, probado en el CI) |
-| 8. (S) La máquina de tareas reproduce el ETL y el reentrenamiento, y la alarma de deriva avisa | La sección 6 |
+| 8. (S) La máquina de tareas reproduce el ETL y el reentrenamiento, y la alarma de deriva avisa | La sección 6, con el validador de la entrada en Lambda |
