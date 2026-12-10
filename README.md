@@ -23,7 +23,7 @@
 
 InventAI/o es un sistema inteligente de consulta y soporte a la toma de decisiones para distribuidores de abarrotes pequeños y medianos en Colombia. La aplicación no captura datos transaccionales; se especializa exclusivamente en análisis, predicción y recomendación.
 
-**Hoy funciona** (`v3.0.0`, el Release 3: en staging en AWS y en local):
+**Hoy funciona** (`v4.0.0`, el Release 4: en producción en AWS, en staging y en local):
 
 - **Bodega de datos analítica** con esquema estrella (PostgreSQL 16), cargada con las ventas reales de un distribuidor (enero de 2022 a septiembre de 2026) y la foto de su inventario físico al 30 de septiembre de 2026
 - **Pronóstico de demanda** a 15 días hábiles por segmento: LightGBM cuantílico con calibración conformal en la rama de demanda intermitente y una base de media móvil con cuantil empírico en las ramas de demanda suave. Lo sirve `ml_service`, que también calcula las **recomendaciones de compra a proveedor** (punto de pedido, nivel objetivo y calendario fijo) **y de traslado entre ubicaciones**. El pronóstico parte de hoy, dice la fecha de los datos y también se pide para una fecha o un rango elegidos. Se evaluó con las ventas de 2026, que nadie había visto, y se reentrena cada semana con una regla de promoción por Pull Request
@@ -33,9 +33,11 @@ InventAI/o es un sistema inteligente de consulta y soporte a la toma de decision
 - **Lista para exponer a internet**: secretos obligatorios fuera de desarrollo, CORS cerrado, límite de intentos de login, cabeceras de seguridad con política de contenido y un compose de producción con imágenes por tag (ver [`docs/CI-CD.md`](docs/CI-CD.md))
 - **Vera**, el asistente conversacional: una ventana de chat, disponible en todas las pantallas, que responde en español con streaming, tarjetas y gráficas. Por detrás, `nlp_agent` usa Qwen3-32B en Amazon Bedrock en la nube (Qwen3 8B con Ollama en local) y 14 herramientas de solo lectura: trece consultan el Core API con el token de quien pregunta y una busca en el glosario y en la guía de uso. Un verificador revisa cada cifra antes de mostrarla, y si no tiene la información lo dice. Ver [`docs/NLP-AGENT.md`](docs/NLP-AGENT.md)
 - **CI/CD** con GitHub Actions e imágenes de producción publicadas en GHCR (ver más abajo)
-- **Staging en AWS**: una EC2 con HTTPS, despliegue por versión con pruebas de humo y reversa automática, y el modelo de lenguaje en Bedrock con el rol de la instancia (ver [`docs/INV-34-guia-staging.md`](docs/INV-34-guia-staging.md))
+- **Aplicación instalable** (PWA) en el celular o en el computador, con el Dashboard y las Alertas sin conexión
+- **Producción en AWS**: k3s en una EC2, la web en S3 con CloudFront, la bodega en RDS con copias, despliegue por versión con aprobación, humo y vuelta automática, y alarmas por correo (ver [`docs/INV-69-guia-produccion.md`](docs/INV-69-guia-produccion.md)). Staging usa la misma receta
+- **MLOps en la nube**: una máquina de tareas semanal, sin NAT, que repite el ETL, compara la bodega, reentrena con MLflow y mide la deriva con alarma, y un validador de la entrada en Lambda
 
-**Está en el plan** (el detalle vive en Jira, proyecto INV): producción en AWS, la PWA instalable con Dashboard y Alertas sin conexión, la temporada en el pronóstico y las pruebas con usuarios (Release 4).
+**Está en el plan** (el detalle vive en Jira, proyecto INV): las pruebas con usuarios y sus ajustes (`v4.1.0`), la temporada en el pronóstico y el Release 5: validación, entrega y monitoreo del pronóstico.
 
 ## Arquitectura
 
@@ -175,7 +177,7 @@ El despliegue en staging se hace por tag con `scripts/desplegar_staging.sh`, con
 | R1 · MVP Operacional | Bodega de datos, Core API y pantallas básicas (publicado en abril de 2026) |
 | R2 · Predictivo y Conversacional v1 | Pronóstico y servicio de predicción, recomendaciones de compra y de traslado, vistas de Predicciones y Recomendaciones, alertas con IA, CI/CD, el agente conversacional y el chat Vera (`v2.0.0`, octubre de 2026) |
 | R3 · Primera versión en la nube | Pronóstico evaluado con las ventas de 2026, reentrenamiento programado, hardening, staging en AWS con Bedrock y Vera refinada con la guía de uso (`v3.0.0`, noviembre de 2026; la `v2.1.0` adelantó el hardening) |
-| R4 · Producción | Producción en AWS, PWA, temporada en el pronóstico, la cita de la guía en Vera, pruebas con usuarios y sus ajustes |
+| R4 · Producción | Producción en AWS con MLOps en la nube, PWA, la cita de la guía en Vera, carga y seguridad (`v4.0.0`, diciembre de 2026); las pruebas con usuarios y sus ajustes salen en `v4.1.0` |
 | R5 · Validación y entrega | Documentación final, demostración y entrega académica, monitoreo del pronóstico y mejoras de Vera |
 
 ## Diseño de Interfaces
