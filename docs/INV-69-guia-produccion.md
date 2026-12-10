@@ -59,7 +59,7 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
    - etiqueta `v4.0.0-rc.1` sobre `develop`;
    - marcada como «pre-release».
 
-   «Imágenes» publica las imágenes, y «Desplegar producción» espera la aprobación: en esa corrida, «Review deployments» → `produccion` → «Approve and deploy». Corre el humo y, si falla, vuelve solo al tag anterior.
+   «Imágenes» publica las imágenes, y «Desplegar producción» espera la aprobación: en esa corrida, «Review deployments» → `produccion` → «Approve and deploy». Corre el humo y, si falla, vuelve solo al tag anterior. Como el bucket de la web todavía está vacío, el flujo la publica antes del despliegue («Web inicial, si falta»): la prueba de humo pide «/». Las demás versiones la publican después de un despliegue exitoso.
 6. **La verificación** (casilla 8 de la definición de hecho), desde el repositorio en el equipo de quien opera. Pasa el humo, Vera con la guía y la aplicación instalable sin conexión (`docs/VERIFICACION-PRODUCCION.md`):
    ```bash
    python3 scripts/verificar_produccion.py <url_publica> --claves ~/.config/inventaio/claves-produccion.json \
