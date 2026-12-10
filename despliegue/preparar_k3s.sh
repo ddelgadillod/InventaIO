@@ -133,8 +133,13 @@ if [[ $AMBIENTE == produccion ]]; then
     echo "== Copia semanal de la base a S3"
     install -m 644 "$(dirname "$0")/systemd/inventaio-copia-semanal.service" /etc/systemd/system/
     install -m 644 "$(dirname "$0")/systemd/inventaio-copia-semanal.timer" /etc/systemd/system/
+    # Y el chequeo de salud por CloudFront cada minuto, que alimenta la alarma de infra/produccion/salud.tf
+    echo "== Chequeo de salud cada minuto"
+    install -m 644 "$(dirname "$0")/systemd/inventaio-salud.service" /etc/systemd/system/
+    install -m 644 "$(dirname "$0")/systemd/inventaio-salud.timer" /etc/systemd/system/
     systemctl daemon-reload
     systemctl enable --now inventaio-copia-semanal.timer 2>/dev/null
+    systemctl enable --now inventaio-salud.timer 2>/dev/null
 fi
 
 echo "== Listo"

@@ -19,7 +19,7 @@ variable "version_postgres" {
 # Estas dos no van en el repositorio. Se ponen en infra/produccion/privado.auto.tfvars (ignorado por git) en
 # CloudShell, o OpenTofu las pregunta
 variable "correo_avisos" {
-  description = "Correo de las alarmas: llegan dos confirmaciones de AWS Notifications (Ohio y N. Virginia)"
+  description = "Correo de las alarmas: llega una confirmación de AWS Notifications"
   type        = string
   sensitive   = true
 }

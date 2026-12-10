@@ -1,0 +1,11 @@
+# InventAI/o — Cada minuto, al segundo 0. La alarma cuenta 3 minutos seguidos sin «ok» (infra/produccion/salud.tf).
+# Próxima corrida: systemctl list-timers inventaio-salud.timer
+[Unit]
+Description=InventAI/o: chequeo de salud por CloudFront, cada minuto
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -1,47 +1,26 @@
 # ── Chequeo de salud de la aplicación (P14, criterio 5 de INV-69) ────
-# Route 53 pide /api/health por CloudFront cada 30 s desde varias regiones, como lo haría una persona. Si el Core API
-# no responde (502 o 504 de Caddy o de CloudFront), en unos 3 minutos llega un correo. Solo HTTPS, sin buscar texto
-# en la respuesta: cuesta menos y el código ya distingue la caída. Sus métricas viven en N. Virginia, así que la
-# alarma y su tema de SNS van allí, con su propia confirmación de correo
-
-resource "aws_route53_health_check" "api" {
-  fqdn              = trimprefix(module.ambiente.url_publica, "https://")
-  type              = "HTTPS"
-  port              = 443
-  resource_path     = "/api/health"
-  request_interval  = 30
-  failure_threshold = 3
-  enable_sni        = true
-  tags              = { Name = "inventaio-produccion-api" }
-}
-
-resource "aws_sns_topic" "salud" {
-  provider = aws.virginia
-  name     = "inventaio-produccion-salud"
-}
-
-resource "aws_sns_topic_subscription" "salud" {
-  provider  = aws.virginia
-  topic_arn = aws_sns_topic.salud.arn
-  protocol  = "email"
-  endpoint  = var.correo_avisos
-}
+# La máquina de producción pide /api/health por CloudFront cada minuto, como lo haría una persona, y publica en
+# CloudWatch la métrica InventAIo/Salud · Disponible (scripts/salud_publica.sh, con su temporizador inventaio-salud).
+# Si falla 3 minutos seguidos, o si la métrica deja de llegar porque la máquina se cayó, llega un correo al mismo
+# tema de los avisos.
+#
+# Reemplaza el chequeo de Route 53 del primer diseño: sus métricas solo existen en N. Virginia, y la política de la
+# organización de la cuenta niega crear recursos allí (SNS:CreateTopic, 10-dic-2026). Así todo queda en Ohio, sin
+# una segunda confirmación de correo, y cuesta menos de US$1 al mes.
 
 resource "aws_cloudwatch_metric_alarm" "salud" {
-  provider = aws.virginia
-
   alarm_name          = "inventaio-produccion-salud-api"
-  alarm_description   = "InventAI/o produccion: /api/health no responde desde Route 53 durante 3 minutos"
-  namespace           = "AWS/Route53"
-  metric_name         = "HealthCheckStatus"
+  alarm_description   = "InventAI/o produccion: /api/health no responde por CloudFront durante 3 minutos (scripts/salud_publica.sh)"
+  namespace           = "InventAIo/Salud"
+  metric_name         = "Disponible"
+  dimensions          = { Ambiente = "produccion" }
   statistic           = "Minimum"
   comparison_operator = "LessThanThreshold"
   threshold           = 1
   period              = 60
   evaluation_periods  = 3
-  # Sin datos también es una falla: el chequeo dejó de reportar
+  # Sin datos también es una falla: la máquina o su temporizador dejaron de reportar
   treat_missing_data = "breaching"
-  dimensions         = { HealthCheckId = aws_route53_health_check.api.id }
-  alarm_actions      = [aws_sns_topic.salud.arn]
-  ok_actions         = [aws_sns_topic.salud.arn]
+  alarm_actions      = [module.ambiente.tema_avisos]
+  ok_actions         = [module.ambiente.tema_avisos]
 }
