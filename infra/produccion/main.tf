@@ -15,6 +15,11 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.9"
     }
+    # El zip del validador de la entrada (validador.tf)
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.7"
+    }
   }
 
   # El mismo bucket del estado que staging, con otra clave. El nombre lleva el número de la cuenta: lo pasa tofu.sh
