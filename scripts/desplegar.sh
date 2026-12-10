@@ -203,6 +203,18 @@ esperar_servicios() {
     $KUBECTL rollout status -n "$NS" deployment/ml-service --timeout=600s || return 1
 }
 
+# En producción la migración va antes de los servicios, pero la primera vez (o en una máquina reconstruida) todavía no
+# existen el ConfigMap «inventaio-bd», el Service «postgres» hacia RDS ni la regla de red que deja salir al Job hacia
+# el 5432: su pod se quedaba esperando la configuración hasta el límite de 5 minutos. Se aplica la kustomization sin las
+# cargas de trabajo (Deployment y demás), así que todavía no arranca nada contra una base sin esquema
+preparar_base_rds() {
+    $KUBECTL get configmap -n "$NS" inventaio-bd >/dev/null 2>&1 && return 0
+    paso "Configuración, servicios y red, sin las cargas de trabajo (primera vez)"
+    $KUBECTL kustomize "$DIR/render" \
+        | awk 'BEGIN { RS = "\n---\n"; ORS = "\n---\n" } !/(^|\n)kind: (Deployment|StatefulSet|DaemonSet|Job|CronJob)\n/' \
+        | $KUBECTL apply -f - >/dev/null
+}
+
 # desplegar <tag>: devuelve 1 si algo falla después de empezar a tocar lo que corre
 desplegar() {
     preparar_version "$1"
@@ -215,6 +227,9 @@ desplegar() {
     # al arrancar (docker-entrypoint-initdb.d) y la migración corre después, sin cambios
     local migrada=0
     if hay_base_lista; then
+        if [[ $AMBIENTE == produccion ]]; then
+            preparar_base_rds || return 1
+        fi
         paso "Migración"
         migrar "$TAG" || return 1
         migrada=1

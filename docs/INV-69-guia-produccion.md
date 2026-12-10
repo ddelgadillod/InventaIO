@@ -33,11 +33,11 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
    bash /opt/inventaio/repo/scripts/desplegar.sh sha-<7 caracteres> --primera-vez
    ```
    La migración crea el esquema en la RDS vacía.
-2. **La bodega.** Se repone la del traslado de staging, que tiene los datos al 30-sep-2026. Solo viaja `dw`: los usuarios de producción son otros.
-   - En CloudShell, se copian los tres archivos de la carpeta `traslado-…` más reciente a una carpeta nueva. `aws s3 ls s3://<bucket>/volcados/` muestra las carpetas:
+2. **La bodega.** Se repone la de staging, con los datos al 30-sep-2026. Es la del volcado `20261125-2312`, la recarga sin IVA de INV-82 (26-nov), no la del traslado `traslado-…`, que es anterior. Solo viaja `dw`: los usuarios de producción son otros.
+   - En CloudShell, se copian sus tres archivos a `produccion-inicial`, la carpeta que leen la restauración y la máquina de tareas. El bucket sale del archivo privado:
      ```bash
-     read -r -p "Bucket: " B; read -r -p "Carpeta del traslado: " O
-     for f in dw.dump dw.dump.sha256 huella.txt; do aws s3 cp --only-show-errors "s3://$B/volcados/$O/$f" "s3://$B/volcados/produccion-inicial/$f"; done
+     B=$(grep bucket_volcados ~/InventaIO/infra/produccion/privado.auto.tfvars | cut -d'"' -f2)
+     for f in dw.dump dw.dump.sha256 huella.txt; do aws s3 cp --only-show-errors "s3://$B/volcados/20261125-2312/$f" "s3://$B/volcados/produccion-inicial/$f"; done
      ```
    - En la máquina se restaura y se valida. La huella debe coincidir; después se reinician el Core API y el servicio de pronóstico:
      ```bash
