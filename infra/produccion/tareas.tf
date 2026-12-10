@@ -228,8 +228,10 @@ resource "aws_instance" "tareas" {
     Ambiente = "produccion-tareas"
   }
 
+  # associate_public_ip_address: apagada, la máquina no tiene IP pública y el proveedor lee false, lo que obligaría a
+  # reemplazarla en cada plan. La interfaz conserva la opción y AWS le da una IP pública nueva al encenderla
   lifecycle {
-    ignore_changes = [ami, user_data]
+    ignore_changes = [ami, user_data, associate_public_ip_address]
   }
 }
 
