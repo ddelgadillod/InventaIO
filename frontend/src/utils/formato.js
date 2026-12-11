@@ -77,3 +77,9 @@ export function fmtPeriodo(periodo) {
   if (mes) return `${MESES[Number(mes[2]) - 1]} ${mes[1]}`
   return fmtFecha(periodo).replace(/ \d{4}$/, '')
 }
+
+// INV-39 (H1): la insignia de la campana cabe en dos cifras; el número exacto va en el resumen y en el nombre accesible
+export function textoInsignia(total) {
+  if (!total) return null
+  return total > 99 ? '99+' : String(total)
+}

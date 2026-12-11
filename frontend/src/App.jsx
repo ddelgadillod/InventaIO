@@ -4,7 +4,7 @@ import Login from './pages/Login'
 import GuardaRol from './components/GuardaRol'
 import CambiarPassword from './components/CambiarPassword'
 import Cargando from './components/Cargando'
-import { RUTAS, rutasDelRol, inicioDelRol } from './rutas'
+import { RUTAS, rutasDelMenu, rutasDelEncabezado, inicioDelRol } from './rutas'
 import { VERSION_TEXTO } from './version'
 import ChatProvider from './components/chat/ChatProvider'
 import useChatPanel from './hooks/useChatPanel'
@@ -12,6 +12,7 @@ import useMedia from './hooks/useMedia'
 import useTitulo from './hooks/useTitulo'
 import BotonChat from './components/chat/BotonChat'
 import AvisoConexion from './components/AvisoConexion'
+import AccesosEncabezado from './components/AccesosEncabezado'
 import AvisoActualizacion from './components/AvisoActualizacion'
 import RequiereConexion from './components/RequiereConexion'
 import useConexion from './hooks/useConexion'
@@ -95,8 +96,10 @@ function AppShellContenido() {
   // INV-70: sin conexión solo funcionan las vistas marcadas `sinConexion` (rutas.js)
   const { enLinea } = useConexion()
 
-  // Menú y rutas salen de RUTAS (A2.9); el título de la pestaña, también (M6)
-  const nav = rutasDelRol(user?.rol)
+  // Menú y rutas salen de RUTAS (A2.9); el título de la pestaña, también (M6). INV-39 (H1, H3): Alertas, Reportes y
+  // Recomendaciones van en el encabezado
+  const nav = rutasDelMenu(user?.rol)
+  const accesos = rutasDelEncabezado(user?.rol)
   const inicio = inicioDelRol(user?.rol)
   const pagina = RUTAS.find(r => r.path === location.pathname)?.label
   useTitulo(pagina)
@@ -143,7 +146,7 @@ function AppShellContenido() {
           </button>
         </div>
 
-        <nav className="flex-1 px-3 mt-2 space-y-1">
+        <nav aria-label="Menú principal" className="flex-1 px-3 mt-2 space-y-1">
           {nav.map(({ path, label, icon: Icon, sinConexion }) => {
             const active = location.pathname === path
             const desactivado = !enLinea && !sinConexion
@@ -206,7 +209,8 @@ function AppShellContenido() {
             </button>
             {pagina && <p className="text-sm font-semibold text-slate-700 truncate">{pagina}</p>}
           </div>
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <AccesosEncabezado rutas={accesos} actual={location.pathname} ancha={ancha} enLinea={enLinea} onIr={navigate} />
             {/* Solo admin_sucursal muestra la etiqueta fija — los demás tienen el selector en cada página */}
             {user?.rol === 'admin_sucursal' && user?.sucursal_nombre && (
               <span className="text-xs text-brand-blue bg-blue-50 px-3 py-1 rounded-full font-medium">
