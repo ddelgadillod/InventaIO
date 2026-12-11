@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { inicioDelRol } from '../rutas'
+import { leerInicio } from '../utils/preferencias'
 import { useAuth } from '../api/AuthContext'
 import { login, getProfile } from '../api/client'
 import { Loader2 } from 'lucide-react'
@@ -23,7 +25,8 @@ export default function Login() {
       await login(email, password)
       const profile = await getProfile()
       loginSuccess(profile)
-      navigate('/dashboard')
+      // INV-39 (H2): entra a la página de inicio que la persona eligió en «Mi cuenta», si su rol la ve
+      navigate(inicioDelRol(profile.rol, undefined, leerInicio(profile.id)))
     } catch (err) {
       setError(err.message || 'Error al iniciar sesión')
     } finally {

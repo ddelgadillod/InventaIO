@@ -110,6 +110,34 @@ paths:
                 $ref: '#/components/schemas/UserProfile'
       security:
       - HTTPBearer: []
+    patch:
+      tags:
+      - Auth
+      summary: Cambiar el propio nombre
+      description: 'INV-39 (H2, «Mi cuenta»): el usuario autenticado cambia su nombre. El correo, el rol y la sucursal los
+        cambia el gerente; un campo distinto del nombre da 422. Retorna el perfil actualizado.'
+      operationId: actualizar_me_api_auth_me_patch
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PerfilUpdateRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
   /api/auth/password:
     patch:
       tags:
@@ -3271,6 +3299,24 @@ components:
       example:
         current_password: admin123
         new_password: nuevaPassword456
+    PerfilUpdateRequest:
+      properties:
+        nombre:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Nombre
+      additionalProperties: false
+      type: object
+      required:
+      - nombre
+      title: PerfilUpdateRequest
+      description: 'INV-39 (H2): la persona solo cambia su nombre. El correo, el rol y la sucursal los cambia el gerente;
+        un campo de
+
+        más se rechaza (extra=forbid), para que nadie se cambie el rol por aquí.'
+      example:
+        nombre: Laura Gómez
     PeticionChat:
       properties:
         mensajes:

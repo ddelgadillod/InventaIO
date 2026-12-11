@@ -4,7 +4,7 @@
  * su entrada con los roles que la ven (ver frontend/README.md).
  */
 import { lazy } from 'react'
-import { LayoutDashboard, Package, Bell, BarChart3, TrendingUp, ShoppingCart } from 'lucide-react'
+import { LayoutDashboard, Package, Bell, BarChart3, TrendingUp, ShoppingCart, UserRound } from 'lucide-react'
 
 // Cada vista se descarga al entrar a ella (A11): recharts y las páginas no
 // viajan con el login
@@ -14,6 +14,7 @@ const Alertas = lazy(() => import('./pages/Alertas'))
 const Reportes = lazy(() => import('./pages/Reportes'))
 const Predicciones = lazy(() => import('./pages/Predicciones'))
 const Recomendaciones = lazy(() => import('./pages/Recomendaciones'))
+const MiCuenta = lazy(() => import('./pages/MiCuenta'))
 
 export const ROLES = ['gerente', 'admin_sucursal', 'admin_bodega']
 
@@ -30,6 +31,8 @@ export const RUTAS = [
   { path: '/predicciones', label: 'Predicciones', icon: TrendingUp, roles: ROLES, pagina: Predicciones },
   // INV-27 (V6): admin_sucursal ve solo su sucursal; admin_bodega, como el gerente
   { path: '/recomendaciones', label: 'Recomendaciones', icon: ShoppingCart, roles: ROLES, pagina: Recomendaciones, encabezado: true },
+  // INV-39 (H2): se entra desde el menú de usuario, no desde el menú lateral ni los accesos (`oculta`)
+  { path: '/cuenta', label: 'Mi cuenta', icon: UserRound, roles: ROLES, pagina: MiCuenta, sinConexion: true, oculta: true },
 ]
 
 export function rutasDelRol(rol, rutas = RUTAS) {
@@ -38,14 +41,22 @@ export function rutasDelRol(rol, rutas = RUTAS) {
 
 // INV-39: el menú lateral lleva las vistas sin `encabezado`; el encabezado, las demás
 export function rutasDelMenu(rol, rutas = RUTAS) {
-  return rutasDelRol(rol, rutas).filter(r => !r.encabezado)
+  return rutasDelRol(rol, rutas).filter(r => !r.encabezado && !r.oculta)
 }
 
 export function rutasDelEncabezado(rol, rutas = RUTAS) {
   return rutasDelRol(rol, rutas).filter(r => r.encabezado)
 }
 
-// La página de inicio de un rol es la primera de la lista que puede ver
-export function inicioDelRol(rol, rutas = RUTAS) {
-  return rutasDelRol(rol, rutas)[0]?.path ?? '/login'
+// La página de inicio de un rol es la primera de la lista que puede ver. INV-39 (H2): si la persona eligió otra en
+// «Mi cuenta» y su rol la ve, esa
+export function inicioDelRol(rol, rutas = RUTAS, preferida = null) {
+  const visibles = rutasDelRol(rol, rutas)
+  if (preferida && visibles.some(r => r.path === preferida && !r.oculta)) return preferida
+  return visibles[0]?.path ?? '/login'
+}
+
+// Las páginas que se pueden elegir como inicio: las del rol, sin las ocultas
+export function iniciosPosibles(rol, rutas = RUTAS) {
+  return rutasDelRol(rol, rutas).filter(r => !r.oculta)
 }

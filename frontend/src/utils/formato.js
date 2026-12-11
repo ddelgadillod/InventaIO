@@ -83,3 +83,8 @@ export function textoInsignia(total) {
   if (!total) return null
   return total > 99 ? '99+' : String(total)
 }
+
+// INV-39 (H2): las iniciales del menú de usuario («Carlos Martínez» → «CM»)
+export function iniciales(nombre) {
+  return nombre?.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase() || '??'
+}

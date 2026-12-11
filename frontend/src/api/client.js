@@ -219,6 +219,11 @@ export function getProfile(op) {
   return apiFetch('/auth/me', op)
 }
 
+// INV-39 (H2, «Mi cuenta»): solo el nombre; devuelve el perfil actualizado
+export function actualizarPerfil(nombre, op) {
+  return apiFetch('/auth/me', { ...op, method: 'PATCH', body: { nombre } })
+}
+
 export function cambiarPassword(actual, nueva, op) {
   return apiFetch('/auth/password', {
     ...op,
