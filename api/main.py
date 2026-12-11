@@ -5,6 +5,7 @@ FastAPI application entry point.
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from admin.recordatorios import router as recordatorios_router
 from admin.router import router as admin_router
 from alertas.router import router as alertas_router
 from alertas.router_ml import router as alertas_ml_router
@@ -15,6 +16,7 @@ from core.config import get_settings
 from inventario.router import router as inventario_router
 from ml.prediccion import router as prediccion_router
 from ml.router import router as ml_router
+from notificaciones.router import router as notificaciones_router
 from reportes.router import router as reportes_router
 
 
@@ -60,6 +62,9 @@ app.include_router(prediccion_router)
 app.include_router(chat_router)
 # INV-39 (H4a): el panel de usuarios del gerente
 app.include_router(admin_router)
+# INV-39 (H4b): los recordatorios del gerente y las notificaciones de cada persona
+app.include_router(recordatorios_router)
+app.include_router(notificaciones_router)
 
 
 @app.get("/api/health", tags=["Health"])

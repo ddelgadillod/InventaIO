@@ -5,10 +5,11 @@
  * ofrecer lo que se va a rechazar (su propia cuenta no se desactiva ni cambia de rol). No se borran cuentas.
  */
 import { useState } from 'react'
-import { Check, Copy, KeyRound, Pencil, Power, UserPlus, X } from 'lucide-react'
+import { Check, Copy, KeyRound, Pencil, Power, Send, UserPlus, X } from 'lucide-react'
 import { useAuth } from '../api/AuthContext'
 import { accionUsuario, crearUsuario, editarUsuario, getAuditoriaUsuarios, listarUsuarios } from '../api/client'
 import EstadoConsulta from '../components/EstadoConsulta'
+import FormRecordatorio from '../components/FormRecordatorio'
 import MensajeError from '../components/MensajeError'
 import { useConsulta } from '../hooks/useConsulta'
 import { useSucursales } from '../hooks/useSucursales'
@@ -216,10 +217,17 @@ export default function Usuarios() {
           <h2 className="text-lg font-bold text-slate-800">Usuarios</h2>
           <p className="text-sm text-slate-500">Crea cuentas, cambia su rol o sucursal, desactívalas o restablece su clave</p>
         </div>
-        <button type="button" onClick={() => setDialogo({ tipo: 'form', usuario: null })}
-          className={`inline-flex items-center gap-2 ${BOTON} bg-brand-blue text-white`}>
-          <UserPlus className="w-4 h-4" aria-hidden="true" /> Nuevo usuario
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {/* INV-39 (H4b): recordatorios que llegan como notificaciones */}
+          <button type="button" onClick={() => setDialogo({ tipo: 'recordatorio', inicial: { para: 'todos' } })}
+            className={`inline-flex items-center gap-2 ${BOTON} border border-slate-200 text-slate-700 hover:bg-slate-50`}>
+            <Send className="w-4 h-4" aria-hidden="true" /> Enviar recordatorio
+          </button>
+          <button type="button" onClick={() => setDialogo({ tipo: 'form', usuario: null })}
+            className={`inline-flex items-center gap-2 ${BOTON} bg-brand-blue text-white`}>
+            <UserPlus className="w-4 h-4" aria-hidden="true" /> Nuevo usuario
+          </button>
+        </div>
       </div>
 
       <EstadoConsulta consulta={lista}>
@@ -255,6 +263,11 @@ export default function Usuarios() {
                           <button type="button" aria-label={`Editar a ${u.nombre}`} title="Editar"
                             onClick={() => setDialogo({ tipo: 'form', usuario: u })}
                             className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"><Pencil className="w-4 h-4" /></button>
+                          {u.activo && !propio && (
+                            <button type="button" aria-label={`Enviar un recordatorio a ${u.nombre}`} title="Enviar un recordatorio"
+                              onClick={() => setDialogo({ tipo: 'recordatorio', inicial: { para: 'usuario', id_usuario: String(u.id) } })}
+                              className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"><Send className="w-4 h-4" /></button>
+                          )}
                           <button type="button" aria-label={`Restablecer la clave de ${u.nombre}`} title="Restablecer la clave"
                             onClick={() => pedir(u, 'restablecer-clave')}
                             className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"><KeyRound className="w-4 h-4" /></button>
@@ -294,6 +307,7 @@ export default function Usuarios() {
       {dialogo?.tipo === 'form' && (
         <FormUsuario usuario={dialogo.usuario} esPropio={dialogo.usuario?.id === user?.id} onGuardado={guardado} onCerrar={cerrar} />
       )}
+      {dialogo?.tipo === 'recordatorio' && <FormRecordatorio inicial={dialogo.inicial} onCerrar={cerrar} />}
       {dialogo?.tipo === 'clave' && <ClaveUnaVez usuario={dialogo.usuario} clave={dialogo.clave} onCerrar={cerrar} />}
       {dialogo?.tipo === 'confirmar' && (
         <Confirmar titulo={dialogo.titulo} texto={dialogo.texto} accion={dialogo.boton} onConfirmar={dialogo.onConfirmar} onCerrar={cerrar} />

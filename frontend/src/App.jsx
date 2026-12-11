@@ -13,6 +13,7 @@ import BotonChat from './components/chat/BotonChat'
 import AvisoConexion from './components/AvisoConexion'
 import AccesosEncabezado from './components/AccesosEncabezado'
 import MenuUsuario from './components/MenuUsuario'
+import CampanaNotificaciones from './components/CampanaNotificaciones'
 import { leerInicio } from './utils/preferencias'
 import AvisoActualizacion from './components/AvisoActualizacion'
 import RequiereConexion from './components/RequiereConexion'
@@ -183,6 +184,8 @@ function AppShellContenido() {
           </div>
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <AccesosEncabezado rutas={accesos} actual={location.pathname} ancha={ancha} enLinea={enLinea} onIr={navigate} />
+            {/* INV-39 (H4b): los recordatorios del gerente */}
+            <CampanaNotificaciones onIr={navigate} />
             {/* Solo admin_sucursal muestra la etiqueta fija — los demás tienen el selector en cada página */}
             {user?.rol === 'admin_sucursal' && user?.sucursal_nombre && (
               <span className="text-xs text-brand-blue bg-blue-50 px-3 py-1 rounded-full font-medium">

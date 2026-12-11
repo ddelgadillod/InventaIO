@@ -223,6 +223,20 @@ CREATE TABLE IF NOT EXISTS app.auditoria_usuarios (
 );
 CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_fecha ON app.auditoria_usuarios(ocurrido_en DESC);
 
+-- INV-39 (H4b): los recordatorios del gerente llegan como notificaciones dentro de la aplicación, una por destinatario.
+-- `enlace` es una ruta interna de la web (por ejemplo, /alertas); `leida_en` vacía es «no leída»
+CREATE TABLE IF NOT EXISTS app.notificaciones (
+    id              SERIAL PRIMARY KEY,
+    id_destinatario INTEGER NOT NULL REFERENCES app.usuarios(id),
+    id_remitente    INTEGER NOT NULL REFERENCES app.usuarios(id),
+    titulo          VARCHAR(120) NOT NULL,
+    mensaje         VARCHAR(1000) NOT NULL,
+    enlace          VARCHAR(100),
+    creada_en       TIMESTAMP NOT NULL DEFAULT NOW(),
+    leida_en        TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_notificaciones_destinatario ON app.notificaciones(id_destinatario, creada_en DESC);
+
 -- ============================================================
 -- ÍNDICES OPTIMIZADOS
 -- ============================================================

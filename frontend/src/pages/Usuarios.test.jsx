@@ -138,4 +138,18 @@ describe('Panel de usuarios del gerente (INV-39, H4a)', () => {
     expect(escribir).toHaveBeenCalledWith(CLAVE)
     expect(await screen.findByText('Copiada.')).toBeInTheDocument()
   })
+
+  it('envía recordatorios a todos o a una persona desde el panel, no a sí mismo ni a una inactiva', async () => {
+    abrir()
+    await screen.findByRole('cell', { name: 'Andrés Rivera' })
+    expect(screen.queryByRole('button', { name: 'Enviar un recordatorio a Carlos Martínez' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviar un recordatorio a Eva Salida' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar un recordatorio a Andrés Rivera' }))
+    const form = screen.getByRole('dialog', { name: 'Enviar recordatorio' })
+    expect(within(form).getByLabelText('Para')).toHaveValue('usuario')
+    await waitFor(() => expect(within(form).getByLabelText('Persona')).toHaveValue('3'))
+    await userEvent.click(within(form).getByLabelText('Cerrar'))
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar recordatorio' }))
+    expect(within(screen.getByRole('dialog', { name: 'Enviar recordatorio' })).getByLabelText('Para')).toHaveValue('todos')
+  })
 })
