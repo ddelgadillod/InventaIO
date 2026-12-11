@@ -190,7 +190,8 @@ function AppShellContenido() {
               </span>
             )}
             <span className="hidden sm:inline text-xs text-slate-500" title="Versión de InventAI/o">{VERSION_TEXTO}</span>
-            <MenuUsuario user={user} version={VERSION_TEXTO} onMiCuenta={() => navigate('/cuenta')} onSalir={handleLogout} />
+            <MenuUsuario user={user} version={VERSION_TEXTO} onMiCuenta={() => navigate('/cuenta')}
+              onUsuarios={() => navigate('/usuarios')} onSalir={handleLogout} />
           </div>
         </header>
         <AvisoConexion />

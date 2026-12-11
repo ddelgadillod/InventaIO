@@ -224,6 +224,28 @@ export function actualizarPerfil(nombre, op) {
   return apiFetch('/auth/me', { ...op, method: 'PATCH', body: { nombre } })
 }
 
+// ── Panel de usuarios del gerente (INV-39, H4a) ──
+export function listarUsuarios(op) {
+  return apiFetch('/admin/usuarios', op)
+}
+
+export function crearUsuario(datos, op) {
+  return apiFetch('/admin/usuarios', { ...op, method: 'POST', body: datos })
+}
+
+export function editarUsuario(id, cambios, op) {
+  return apiFetch(`/admin/usuarios/${id}`, { ...op, method: 'PATCH', body: cambios })
+}
+
+// accion: 'desactivar', 'activar' o 'restablecer-clave'
+export function accionUsuario(id, accion, op) {
+  return apiFetch(`/admin/usuarios/${id}/${accion}`, { ...op, method: 'POST' })
+}
+
+export function getAuditoriaUsuarios(limite = 20, op) {
+  return apiFetch(`/admin/auditoria${buildQS({ limite })}`, op)
+}
+
 export function cambiarPassword(actual, nueva, op) {
   return apiFetch('/auth/password', {
     ...op,

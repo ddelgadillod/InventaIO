@@ -50,6 +50,7 @@ describe('MenuUsuario (INV-39, H2)', () => {
     expect(screen.getByText('admin.norte@inventaio.co')).toBeInTheDocument()
     expect(screen.getByText('Administrador de sucursal · LA 21')).toBeInTheDocument()
     expect(screen.getByText('v4.1.0 · abc1234')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Usuarios' })).not.toBeInTheDocument()   // el panel es del gerente
     await userEvent.click(screen.getByRole('button', { name: 'Mi cuenta' }))
     expect(onMiCuenta).toHaveBeenCalledOnce()
     expect(boton).toHaveAttribute('aria-expanded', 'false')
@@ -123,5 +124,15 @@ describe('Mi cuenta (INV-39, H2)', () => {
     await userEvent.selectOptions(inicio, '/alertas')
     expect(leerInicio(USUARIOS.adminNorte.id)).toBe('/alertas')
     expect(screen.getByRole('status')).toHaveTextContent('Al entrar en este navegador se abrirá esta página.')
+  })
+})
+
+describe('MenuUsuario del gerente (INV-39, H4a)', () => {
+  it('el gerente ve la entrada al panel de usuarios', async () => {
+    const onUsuarios = vi.fn()
+    render(<MenuUsuario user={USUARIOS.gerente} onMiCuenta={() => {}} onUsuarios={onUsuarios} onSalir={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Cuenta de Carlos Martínez' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Usuarios' }))
+    expect(onUsuarios).toHaveBeenCalledOnce()
   })
 })

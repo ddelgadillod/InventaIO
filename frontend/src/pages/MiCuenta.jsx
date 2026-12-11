@@ -79,18 +79,16 @@ export default function MiCuenta() {
 
       <Seccion titulo="Datos">
         <form onSubmit={guardarNombre} className="space-y-2">
-          <label htmlFor="cuenta-nombre" className="block">
-            <span className="text-xs font-semibold text-slate-600">Nombre</span>
-            <div className="mt-1 flex gap-2">
-              <input id="cuenta-nombre" value={nombre} onChange={e => { setNombre(e.target.value); setAviso(null) }}
-                maxLength={100} required autoComplete="name"
-                className="flex-1 min-w-0 h-9 px-3 text-sm rounded-lg border border-slate-200 outline-hidden focus:border-brand-blue" />
-              <button type="submit" disabled={!cambio || guardando || !enLinea}
-                className="h-9 px-4 rounded-lg bg-brand-blue text-white text-sm font-semibold disabled:opacity-50">
-                {guardando ? 'Guardando…' : 'Guardar'}
-              </button>
-            </div>
-          </label>
+          <label htmlFor="cuenta-nombre" className="block text-xs font-semibold text-slate-600">Nombre</label>
+          <div className="mt-1 flex gap-2">
+            <input id="cuenta-nombre" value={nombre} onChange={e => { setNombre(e.target.value); setAviso(null) }}
+              maxLength={100} required autoComplete="name"
+              className="flex-1 min-w-0 h-9 px-3 text-sm rounded-lg border border-slate-200 outline-hidden focus:border-brand-blue" />
+            <button type="submit" disabled={!cambio || guardando || !enLinea}
+              className="h-9 px-4 rounded-lg bg-brand-blue text-white text-sm font-semibold disabled:opacity-50">
+              {guardando ? 'Guardando…' : 'Guardar'}
+            </button>
+          </div>
           {!enLinea && <p className="text-xs text-slate-500">Para guardar el nombre se necesita conexión.</p>}
           <MensajeError error={error} />
           {aviso && <p role="status" className="text-sm text-green-700">{aviso}</p>}
@@ -121,13 +119,13 @@ export default function MiCuenta() {
       </Seccion>
 
       <Seccion titulo="Preferencias">
-        <label htmlFor="cuenta-inicio" className="block">
-          <span className="text-xs font-semibold text-slate-600">Página de inicio</span>
+        <div>
+          <label htmlFor="cuenta-inicio" className="block text-xs font-semibold text-slate-600">Página de inicio</label>
           <select id="cuenta-inicio" value={inicio} onChange={elegirInicio}
             className="mt-1 block w-full sm:w-72 h-9 px-3 text-sm rounded-lg border border-slate-200 bg-white outline-hidden focus:border-brand-blue">
             {iniciosPosibles(user?.rol).map(r => <option key={r.path} value={r.path}>{r.label}</option>)}
           </select>
-        </label>
+        </div>
         {avisoInicio && <p role="status" className="text-sm text-slate-600">{avisoInicio}</p>}
       </Seccion>
 
