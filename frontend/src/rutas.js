@@ -18,21 +18,31 @@ const Recomendaciones = lazy(() => import('./pages/Recomendaciones'))
 export const ROLES = ['gerente', 'admin_sucursal', 'admin_bodega']
 
 // admin_bodega ve el Dashboard desde INV-25 (D1) y el fix de INV-26 (H2).
-// INV-70: `sinConexion` marca las vistas que funcionan sin red, con lo guardado; las demás quedan desactivadas
+// INV-70: `sinConexion` marca las vistas que funcionan sin red, con lo guardado; las demás quedan desactivadas.
+// INV-39 (H1, H3): `encabezado` las saca del menú lateral y las pone arriba a la derecha (AccesosEncabezado)
 export const RUTAS = [
   { path: '/dashboard',  label: 'Dashboard',  icon: LayoutDashboard, roles: ROLES, pagina: Dashboard, sinConexion: true },
   { path: '/inventario', label: 'Inventario', icon: Package,         roles: ROLES, pagina: Inventario },
-  { path: '/alertas',    label: 'Alertas',    icon: Bell,            roles: ROLES, pagina: Alertas, sinConexion: true },
+  { path: '/alertas',    label: 'Alertas',    icon: Bell,            roles: ROLES, pagina: Alertas, sinConexion: true, encabezado: true },
   // INV-26 fix (A9, K5): los tres roles, con la regla de permisos de INV-25
-  { path: '/reportes',   label: 'Reportes',   icon: BarChart3,       roles: ROLES, pagina: Reportes },
+  { path: '/reportes',   label: 'Reportes',   icon: BarChart3,       roles: ROLES, pagina: Reportes, encabezado: true },
   // INV-26 (V6): admin_sucursal queda fijo en su sucursal; la Bodega no se pronostica
   { path: '/predicciones', label: 'Predicciones', icon: TrendingUp, roles: ROLES, pagina: Predicciones },
   // INV-27 (V6): admin_sucursal ve solo su sucursal; admin_bodega, como el gerente
-  { path: '/recomendaciones', label: 'Recomendaciones', icon: ShoppingCart, roles: ROLES, pagina: Recomendaciones },
+  { path: '/recomendaciones', label: 'Recomendaciones', icon: ShoppingCart, roles: ROLES, pagina: Recomendaciones, encabezado: true },
 ]
 
 export function rutasDelRol(rol, rutas = RUTAS) {
   return rutas.filter(r => r.roles.includes(rol))
+}
+
+// INV-39: el menú lateral lleva las vistas sin `encabezado`; el encabezado, las demás
+export function rutasDelMenu(rol, rutas = RUTAS) {
+  return rutasDelRol(rol, rutas).filter(r => !r.encabezado)
+}
+
+export function rutasDelEncabezado(rol, rutas = RUTAS) {
+  return rutasDelRol(rol, rutas).filter(r => r.encabezado)
 }
 
 // La página de inicio de un rol es la primera de la lista que puede ver

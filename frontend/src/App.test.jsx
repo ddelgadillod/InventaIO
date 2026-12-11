@@ -18,7 +18,9 @@ function abrir(usuario, ruta) {
   return render(<MemoryRouter initialEntries={[ruta]}><App /></MemoryRouter>)
 }
 
-const menu = () => within(screen.getByRole('navigation')).getAllByRole('button').map(b => b.textContent)
+const menu = () => within(screen.getByRole('navigation', { name: 'Menú principal' })).getAllByRole('button').map(b => b.textContent)
+// INV-39 (H1, H3): Alertas, Reportes y Recomendaciones van arriba a la derecha
+const accesos = () => within(screen.getByRole('navigation', { name: 'Accesos rápidos' })).getAllByRole('button')
 
 describe('App con la sesión real', () => {
   it('la barra superior muestra la página y la versión; el admin de sucursal, además, su sucursal (INV-68, U2)', async () => {
@@ -36,7 +38,8 @@ describe('App con la sesión real', () => {
   it('el menú sale de RUTAS y el admin_bodega entra al Dashboard (A2.9, H2)', async () => {
     abrir(USUARIOS.bodega, '/')
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
-    expect(menu()).toEqual(['Dashboard', 'Inventario', 'Alertas', 'Reportes', 'Predicciones', 'Recomendaciones'])
+    expect(menu()).toEqual(['Dashboard', 'Inventario', 'Predicciones'])
+    expect(accesos().map(b => b.getAttribute('aria-label'))).toEqual(['Reportes', 'Recomendaciones', 'Alertas'])
     // En pantallas angostas el menú se abre y se cierra con estos botones de solo ícono
     expect(screen.getByRole('button', { name: 'Abrir menú' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cerrar menú' })).toBeInTheDocument()
@@ -154,13 +157,17 @@ describe('App sin conexión (INV-70)', () => {
     abrir(USUARIOS.gerente, '/dashboard')
     await screen.findByRole('heading', { name: 'Dashboard' })
     act(() => simularConexion(false))
-    const botones = Object.fromEntries(within(screen.getByRole('navigation')).getAllByRole('button')
+    const botones = Object.fromEntries(within(screen.getByRole('navigation', { name: 'Menú principal' })).getAllByRole('button')
       .map(b => [b.textContent.replace('Requiere conexión', ''), b]))
     expect(botones.Dashboard).toBeEnabled()
-    expect(botones.Alertas).toBeEnabled()
-    for (const modulo of ['Inventario', 'Reportes', 'Predicciones', 'Recomendaciones']) {
+    for (const modulo of ['Inventario', 'Predicciones']) {
       expect(botones[modulo]).toBeDisabled()
       expect(botones[modulo]).toHaveTextContent('Requiere conexión')
+    }
+    // En el encabezado (INV-39): Alertas sigue; Reportes y Recomendaciones, desactivados
+    expect(screen.getByRole('button', { name: 'Alertas' })).toBeEnabled()
+    for (const modulo of ['Reportes', 'Recomendaciones']) {
+      expect(screen.getByRole('button', { name: `${modulo}: requiere conexión` })).toBeDisabled()
     }
     expect(screen.getByText(/^Sin conexión$/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Vera necesita conexión' })).toBeDisabled()
