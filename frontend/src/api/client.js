@@ -246,6 +246,23 @@ export function getAuditoriaUsuarios(limite = 20, op) {
   return apiFetch(`/admin/auditoria${buildQS({ limite })}`, op)
 }
 
+// ── Recordatorios y notificaciones (INV-39, H4b) ──
+export function enviarRecordatorio(datos, op) {
+  return apiFetch('/admin/recordatorios', { ...op, method: 'POST', body: datos })
+}
+
+export function getNotificaciones(op) {
+  return apiFetch('/notificaciones', op)
+}
+
+export function marcarNotificacion(id, op) {
+  return apiFetch(`/notificaciones/${id}/leida`, { ...op, method: 'POST' })
+}
+
+export function marcarTodasNotificaciones(op) {
+  return apiFetch('/notificaciones/leidas', { ...op, method: 'POST' })
+}
+
 export function cambiarPassword(actual, nueva, op) {
   return apiFetch('/auth/password', {
     ...op,

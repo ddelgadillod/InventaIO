@@ -1953,6 +1953,110 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/admin/recordatorios:
+    post:
+      tags:
+      - Administración
+      summary: Enviar un recordatorio (solo gerente)
+      description: 'Crea una notificación para cada destinatario activo: una persona, los usuarios de una ubicación o todos
+        menos quien envía. `enlace` lleva a una página de la aplicación.'
+      operationId: enviar_recordatorio_api_admin_recordatorios_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordatorioCrear'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordatorioEnviado'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/notificaciones:
+    get:
+      tags:
+      - Notificaciones
+      summary: Mis notificaciones
+      description: Las más recientes de quien consulta, y cuántas no ha leído.
+      operationId: mis_notificaciones_api_notificaciones_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limite
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 30
+          title: Limite
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificacionList'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/notificaciones/{id_notificacion}/leida:
+    post:
+      tags:
+      - Notificaciones
+      summary: Marcar una notificación como leída
+      operationId: marcar_leida_api_notificaciones__id_notificacion__leida_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id_notificacion
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Id Notificacion
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Marcadas'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/notificaciones/leidas:
+    post:
+      tags:
+      - Notificaciones
+      summary: Marcar todas mis notificaciones como leídas
+      operationId: marcar_todas_api_notificaciones_leidas_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Marcadas'
+      security:
+      - HTTPBearer: []
   /api/health:
     get:
       tags:
@@ -3471,6 +3575,15 @@ components:
       - unidad
       - kg
       title: MagnitudPorUnidad
+    Marcadas:
+      properties:
+        marcadas:
+          type: integer
+          title: Marcadas
+      type: object
+      required:
+      - marcadas
+      title: Marcadas
     MedidasVentas:
       properties:
         cantidad:
@@ -3528,6 +3641,56 @@ components:
       required:
       - message
       title: MessageResponse
+    NotificacionList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/NotificacionVista'
+          type: array
+          title: Items
+        no_leidas:
+          type: integer
+          title: No Leidas
+      type: object
+      required:
+      - items
+      - no_leidas
+      title: NotificacionList
+    NotificacionVista:
+      properties:
+        id:
+          type: integer
+          title: Id
+        titulo:
+          type: string
+          title: Titulo
+        mensaje:
+          type: string
+          title: Mensaje
+        enlace:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Enlace
+        remitente:
+          type: string
+          title: Remitente
+        creada_en:
+          type: string
+          format: date-time
+          title: Creada En
+        leida:
+          type: boolean
+          title: Leida
+      type: object
+      required:
+      - id
+      - titulo
+      - mensaje
+      - remitente
+      - creada_en
+      - leida
+      title: NotificacionVista
     PasswordChangeRequest:
       properties:
         current_password:
@@ -4324,6 +4487,73 @@ components:
       - filtros_aplicados
       - calculado_en
       title: RecomendacionesTransferencias
+    RecordatorioCrear:
+      properties:
+        para:
+          type: string
+          enum:
+          - usuario
+          - sucursal
+          - todos
+          title: Para
+        id_usuario:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Id Usuario
+        id_sucursal:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Id Sucursal
+        titulo:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Titulo
+        mensaje:
+          type: string
+          maxLength: 1000
+          minLength: 1
+          title: Mensaje
+        enlace:
+          anyOf:
+          - type: string
+            enum:
+            - /dashboard
+            - /inventario
+            - /alertas
+            - /reportes
+            - /predicciones
+            - /recomendaciones
+          - type: 'null'
+          title: Enlace
+      additionalProperties: false
+      type: object
+      required:
+      - para
+      - titulo
+      - mensaje
+      title: RecordatorioCrear
+      description: '`para`: una persona (id_usuario), una ubicación (id_sucursal: sus administradores) o todos los usuarios
+        activos,
+
+        menos quien envía.'
+      example:
+        enlace: /alertas
+        id_sucursal: 2
+        mensaje: Por favor revisen las alertas críticas de hoy antes del cierre.
+        para: sucursal
+        titulo: Revisar stock crítico
+    RecordatorioEnviado:
+      properties:
+        enviados:
+          type: integer
+          title: Enviados
+      type: object
+      required:
+      - enviados
+      title: RecordatorioEnviado
     RefreshRequest:
       properties:
         refresh_token:
