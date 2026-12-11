@@ -43,7 +43,7 @@ export const SUCURSALES = {
 }
 
 export function renderConUsuario(ui, usuario = USUARIOS.gerente, { ruta = '/' } = {}) {
-  const sesion = { user: usuario, loading: false, loginSuccess: vi.fn(), logout: vi.fn() }
+  const sesion = { user: usuario, loading: false, loginSuccess: vi.fn(), logout: vi.fn(), actualizarUsuario: vi.fn() }
   return render(
     <AuthContext.Provider value={sesion}>
       <MemoryRouter initialEntries={[ruta]}>{ui}</MemoryRouter>

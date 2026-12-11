@@ -27,6 +27,7 @@ from schemas.auth import (
     LoginRequest,
     MessageResponse,
     PasswordChangeRequest,
+    PerfilUpdateRequest,
     RefreshRequest,
     TokenResponse,
     UserProfile,
@@ -194,17 +195,8 @@ def logout(
 
 
 # ── GET /api/auth/me ────────────────────────────────
-@router.get(
-    "/me",
-    response_model=UserProfile,
-    summary="Perfil del usuario autenticado",
-    description="Retorna los datos del usuario autenticado, incluyendo nombre de sucursal.",
-)
-def me(
-    user: Usuario = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    # Obtener nombre de sucursal si tiene asignada
+def _perfil(user: Usuario, db: Session) -> UserProfile:
+    """El perfil con el nombre de la sucursal, si tiene una asignada."""
     sucursal_nombre = None
     if user.id_sucursal:
         row = db.execute(
@@ -224,6 +216,40 @@ def me(
         activo=user.activo,
         created_at=user.created_at,
     )
+
+
+@router.get(
+    "/me",
+    response_model=UserProfile,
+    summary="Perfil del usuario autenticado",
+    description="Retorna los datos del usuario autenticado, incluyendo nombre de sucursal.",
+)
+def me(
+    user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return _perfil(user, db)
+
+
+# ── PATCH /api/auth/me ──────────────────────────────
+@router.patch(
+    "/me",
+    response_model=UserProfile,
+    summary="Cambiar el propio nombre",
+    description=(
+        "INV-39 (H2, «Mi cuenta»): el usuario autenticado cambia su nombre. El correo, el rol y la sucursal los cambia "
+        "el gerente; un campo distinto del nombre da 422. Retorna el perfil actualizado."
+    ),
+)
+def actualizar_me(
+    body: PerfilUpdateRequest,
+    user: Usuario = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user.nombre = body.nombre
+    user.updated_at = datetime.now(UTC)
+    db.commit()
+    return _perfil(user, db)
 
 
 # ── PATCH /api/auth/password ────────────────────────

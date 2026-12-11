@@ -66,10 +66,14 @@ describe('App con la sesión real', () => {
     expect(screen.getAllByText('PRINCIPAL').length).toBeGreaterThan(0)
   })
 
-  it('el menú navega y abre el cambio de contraseña (A3.7)', async () => {
+  it('el menú navega y abre el cambio de contraseña desde Mi cuenta (A3.7, INV-39 H2)', async () => {
     abrir(USUARIOS.gerente, '/dashboard')
     await userEvent.click(await screen.findByRole('button', { name: 'Alertas' }))
     expect(await screen.findByRole('heading', { name: 'Alertas' })).toBeInTheDocument()
+    // La cuenta va en el menú de usuario del encabezado, no en el pie del menú lateral
+    await userEvent.click(screen.getByRole('button', { name: 'Cuenta de Carlos Martínez' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Mi cuenta' }))
+    expect(await screen.findByRole('heading', { name: 'Mi cuenta' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }))
     expect(screen.getByRole('dialog', { name: 'Cambiar contraseña' })).toBeInTheDocument()
     await userEvent.click(screen.getByLabelText('Cerrar'))

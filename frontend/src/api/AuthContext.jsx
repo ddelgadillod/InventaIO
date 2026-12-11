@@ -39,13 +39,15 @@ export function AuthProvider({ children }) {
     setUser(userData)
   }
 
+  // INV-39 (H2): «Mi cuenta» cambia el nombre y el encabezado lo muestra enseguida
+  const actualizarUsuario = (perfil) => setUser(u => ({ ...u, ...perfil }))
   const logout = async () => {
     await apiLogout()
     setUser(null)
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, loginSuccess, logout }}>
+    <AuthContext.Provider value={{ user, loading, loginSuccess, logout, actualizarUsuario }}>
       {children}
     </AuthContext.Provider>
   )
