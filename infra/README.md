@@ -139,13 +139,13 @@ Mueve los despliegues automáticos a la máquina nueva. La de compose queda cong
 
 ## Producción (INV-69), paso a paso
 
-Es el mismo módulo de staging, siempre encendido y protegido contra el borrado. Le suma:
+Es el mismo módulo de staging, protegido contra el borrado y con horario: se enciende de lunes a sábado a las 13:00 y se apaga todos los días a las 21:00, hora de Bogotá (decisión del usuario del 11-dic). Mientras está apagada, la alarma de salud queda en silencio. Le suma:
 - **La bodega en RDS** (`bd.tf`): PostgreSQL 16 en db.t4g.micro, cifrado, sin acceso público y solo desde la máquina. Tiene copias de 7 días con restauración a un punto en el tiempo, protección contra el borrado y tres alarmas: espacio, CPU y memoria. La clave del usuario va a Parameter Store, donde la lee el despliegue.
 - **El chequeo de salud** (`salud.tf`): la propia máquina pide `/api/health` por CloudFront cada minuto (`scripts/salud_publica.sh`) y publica el resultado en CloudWatch, en Ohio. Si falla durante 3 minutos, o si deja de reportar porque la máquina se cayó, llega un correo al mismo tema de los avisos. El primer diseño usaba Route 53, pero sus métricas solo existen en N. Virginia y la política de la organización de la cuenta no deja crear recursos allí.
 - **La máquina de tareas** (`tareas.tf`), la parte de MLOps: una t3.medium que EventBridge enciende los lunes. Valida el ETL, reentrena con MLflow y mide la deriva, y se apaga sola. Va sin NAT: subred pública sin puertos de entrada y S3 por el punto de acceso gratuito de la VPC. Su bucket es `inventaio-produccion-tareas-…`. La operación está en `docs/INV-69-guia-produccion.md`, sección 6.
 - **El validador de la entrada** (`validador.tf`): una Lambda fuera de la VPC que revisa los cuatro archivos de `entrada/` el día que llegan y avisa por correo. Su zip lo arma OpenTofu en el plan, desde `scripts/tareas/validar_entrada.py`; por eso `infra/produccion` usa también el proveedor `hashicorp/archive`.
 
-**Costo estimado de producción:** ~US$57 a 59 al mes. La máquina cuesta ~30, la RDS ~14, la máquina de tareas ~2, el chequeo de salud menos de 1, y el resto, la IP, el disco y las alarmas.
+**Costo estimado de producción:** ~US$36 a 38 al mes. La máquina cuesta ~9 con el horario (unas 208 horas), la RDS ~14, la máquina de tareas ~2, el chequeo de salud menos de 1, y el resto, la IP, el disco y las alarmas.
 
 **Antes:** el PR de producción integrado en `develop`.
 

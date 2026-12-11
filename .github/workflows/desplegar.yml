@@ -129,6 +129,12 @@ jobs:
             exit 1
           fi
           echo "::add-mask::$id"
+          # Producción tiene horario (de 13:00 a 21:00, hora de Bogotá) y no se pone al día sola al encender: apagada,
+          # el despliegue falla y la web no se publica, para que no quede adelante de la aplicación
+          if [[ "$estado" != running && "$AMBIENTE" == produccion ]]; then
+            echo "::error::La máquina de producción está apagada ($estado): enciéndela o despliega en su horario (13:00 a 21:00, hora de Bogotá) y vuelve a correr este flujo"
+            exit 1
+          fi
           if [[ "$estado" != running ]]; then
             echo "::notice::La máquina de $AMBIENTE está apagada ($estado): no se desplegó $TAG"
             resumen "### $AMBIENTE apagado: $TAG no se desplegó. Se despliega a mano o con el próximo push cuando esté encendido."
