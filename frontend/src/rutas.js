@@ -4,7 +4,7 @@
  * su entrada con los roles que la ven (ver frontend/README.md).
  */
 import { lazy } from 'react'
-import { LayoutDashboard, Package, Bell, BarChart3, TrendingUp, ShoppingCart, UserRound } from 'lucide-react'
+import { LayoutDashboard, Package, Bell, BarChart3, TrendingUp, ShoppingCart, UserRound, Users } from 'lucide-react'
 
 // Cada vista se descarga al entrar a ella (A11): recharts y las páginas no
 // viajan con el login
@@ -15,6 +15,7 @@ const Reportes = lazy(() => import('./pages/Reportes'))
 const Predicciones = lazy(() => import('./pages/Predicciones'))
 const Recomendaciones = lazy(() => import('./pages/Recomendaciones'))
 const MiCuenta = lazy(() => import('./pages/MiCuenta'))
+const Usuarios = lazy(() => import('./pages/Usuarios'))
 
 export const ROLES = ['gerente', 'admin_sucursal', 'admin_bodega']
 
@@ -33,6 +34,8 @@ export const RUTAS = [
   { path: '/recomendaciones', label: 'Recomendaciones', icon: ShoppingCart, roles: ROLES, pagina: Recomendaciones, encabezado: true },
   // INV-39 (H2): se entra desde el menú de usuario, no desde el menú lateral ni los accesos (`oculta`)
   { path: '/cuenta', label: 'Mi cuenta', icon: UserRound, roles: ROLES, pagina: MiCuenta, sinConexion: true, oculta: true },
+  // INV-39 (H4a): el panel de usuarios, solo del gerente; se entra desde el menú de usuario
+  { path: '/usuarios', label: 'Usuarios', icon: Users, roles: ['gerente'], pagina: Usuarios, oculta: true },
 ]
 
 export function rutasDelRol(rol, rutas = RUTAS) {

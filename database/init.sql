@@ -211,6 +211,18 @@ CREATE TABLE IF NOT EXISTS app.config_alertas (
     created_at      TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+-- INV-39 (H4a): lo que hace el gerente desde su panel de usuarios (crear, editar, desactivar, activar y restablecer
+-- la clave). Sin claves: el detalle guarda los campos que cambiaron
+CREATE TABLE IF NOT EXISTS app.auditoria_usuarios (
+    id              SERIAL PRIMARY KEY,
+    ocurrido_en     TIMESTAMP NOT NULL DEFAULT NOW(),
+    id_actor        INTEGER NOT NULL REFERENCES app.usuarios(id),
+    id_usuario      INTEGER NOT NULL REFERENCES app.usuarios(id),
+    accion          VARCHAR(30) NOT NULL CHECK (accion IN ('crear', 'editar', 'desactivar', 'activar', 'restablecer_clave')),
+    detalle         JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_auditoria_usuarios_fecha ON app.auditoria_usuarios(ocurrido_en DESC);
+
 -- ============================================================
 -- ÍNDICES OPTIMIZADOS
 -- ============================================================

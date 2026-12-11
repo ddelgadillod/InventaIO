@@ -1753,6 +1753,206 @@ paths:
           description: El agente o el modelo no están listos
       security:
       - HTTPBearer: []
+  /api/admin/usuarios:
+    get:
+      tags:
+      - Administración
+      summary: Usuarios (solo gerente)
+      description: Todos los usuarios, los activos primero, con su sucursal. INV-39 (H4a).
+      operationId: listar_usuarios_api_admin_usuarios_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioAdminList'
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - Administración
+      summary: Crear un usuario (solo gerente)
+      description: 'Crea la cuenta con una clave aleatoria que se devuelve esta sola vez. La sucursal sigue al rol: el gerente
+        va sin sucursal y el administrador de bodega, con la Bodega Central. Un correo repetido da 409.'
+      operationId: crear_usuario_api_admin_usuarios_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsuarioCrear'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioConClave'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/admin/usuarios/{id_usuario}:
+    patch:
+      tags:
+      - Administración
+      summary: Editar un usuario (solo gerente)
+      description: Cambia nombre, correo, rol o sucursal; solo los campos que vienen. Al cambiar el rol, la sucursal se ajusta
+        a él. El gerente no se cambia su propio rol ni deja el sistema sin un gerente activo (409).
+      operationId: editar_usuario_api_admin_usuarios__id_usuario__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id_usuario
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Id Usuario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsuarioEditar'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioAdmin'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/admin/usuarios/{id_usuario}/desactivar:
+    post:
+      tags:
+      - Administración
+      summary: Desactivar un usuario (solo gerente)
+      description: Desde la petición siguiente, el usuario recibe 403 «Cuenta desactivada» y no renueva su sesión. No se puede
+        desactivar la propia cuenta ni al único gerente activo (409).
+      operationId: desactivar_usuario_api_admin_usuarios__id_usuario__desactivar_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id_usuario
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Id Usuario
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioAdmin'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/admin/usuarios/{id_usuario}/activar:
+    post:
+      tags:
+      - Administración
+      summary: Activar un usuario (solo gerente)
+      operationId: activar_usuario_api_admin_usuarios__id_usuario__activar_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id_usuario
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Id Usuario
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioAdmin'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/admin/usuarios/{id_usuario}/restablecer-clave:
+    post:
+      tags:
+      - Administración
+      summary: Restablecer la clave de un usuario (solo gerente)
+      description: Genera una clave aleatoria que se devuelve esta sola vez. Las sesiones abiertas siguen hasta que venzan;
+        para cortarlas ya, se desactiva la cuenta.
+      operationId: restablecer_clave_api_admin_usuarios__id_usuario__restablecer_clave_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id_usuario
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Id Usuario
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsuarioConClave'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/admin/auditoria:
+    get:
+      tags:
+      - Administración
+      summary: Actividad del panel de usuarios (solo gerente)
+      description: Las acciones más recientes del panel, sin claves.
+      operationId: auditoria_api_admin_auditoria_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limite
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limite
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditoriaList'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/health:
     get:
       tags:
@@ -2305,6 +2505,17 @@ components:
       - datos_desde
       - datos_hasta
       title: AnalisisVentas
+    AuditoriaList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/EventoAuditoria'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: AuditoriaList
     BalanceFila:
       properties:
         producto_id:
@@ -2683,6 +2894,43 @@ components:
       - fecha_inicio
       - fecha_fin
       title: DistribucionCategorias
+    EventoAuditoria:
+      properties:
+        id:
+          type: integer
+          title: Id
+        ocurrido_en:
+          type: string
+          format: date-time
+          title: Ocurrido En
+        actor:
+          type: string
+          title: Actor
+        usuario:
+          type: string
+          title: Usuario
+        accion:
+          type: string
+          enum:
+          - crear
+          - editar
+          - desactivar
+          - activar
+          - restablecer_clave
+          title: Accion
+        detalle:
+          additionalProperties: true
+          type: object
+          title: Detalle
+      type: object
+      required:
+      - id
+      - ocurrido_en
+      - actor
+      - usuario
+      - accion
+      - detalle
+      title: EventoAuditoria
     FilaAnalisis:
       properties:
         cantidad:
@@ -4549,6 +4797,150 @@ components:
       - activo
       - created_at
       title: UserProfile
+    UsuarioAdmin:
+      properties:
+        id:
+          type: integer
+          title: Id
+        email:
+          type: string
+          title: Email
+        nombre:
+          type: string
+          title: Nombre
+        rol:
+          type: string
+          enum:
+          - gerente
+          - admin_sucursal
+          - admin_bodega
+          title: Rol
+        id_sucursal:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Id Sucursal
+        sucursal_nombre:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Sucursal Nombre
+        activo:
+          type: boolean
+          title: Activo
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - email
+      - nombre
+      - rol
+      - activo
+      - created_at
+      - updated_at
+      title: UsuarioAdmin
+    UsuarioAdminList:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/UsuarioAdmin'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: UsuarioAdminList
+    UsuarioConClave:
+      properties:
+        usuario:
+          $ref: '#/components/schemas/UsuarioAdmin'
+        clave:
+          type: string
+          title: Clave
+      type: object
+      required:
+      - usuario
+      - clave
+      title: UsuarioConClave
+      description: 'Al crear o restablecer: la clave aleatoria se muestra esta sola vez; no se guarda en claro.'
+    UsuarioCrear:
+      properties:
+        nombre:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Nombre
+        email:
+          type: string
+          format: email
+          title: Email
+        rol:
+          type: string
+          enum:
+          - gerente
+          - admin_sucursal
+          - admin_bodega
+          title: Rol
+        id_sucursal:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Id Sucursal
+      additionalProperties: false
+      type: object
+      required:
+      - nombre
+      - email
+      - rol
+      title: UsuarioCrear
+      example:
+        email: ana.perez@inventaio.co
+        id_sucursal: 2
+        nombre: Ana Pérez
+        rol: admin_sucursal
+    UsuarioEditar:
+      properties:
+        nombre:
+          anyOf:
+          - type: string
+            maxLength: 100
+            minLength: 1
+          - type: 'null'
+          title: Nombre
+        email:
+          anyOf:
+          - type: string
+            format: email
+          - type: 'null'
+          title: Email
+        rol:
+          anyOf:
+          - type: string
+            enum:
+            - gerente
+            - admin_sucursal
+            - admin_bodega
+          - type: 'null'
+          title: Rol
+        id_sucursal:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Id Sucursal
+      additionalProperties: false
+      type: object
+      title: UsuarioEditar
+      description: 'Solo los campos que cambian. La clave no va aquí: se restablece aparte.'
+      example:
+        id_sucursal: 3
+        rol: admin_sucursal
     ValidationError:
       properties:
         loc:

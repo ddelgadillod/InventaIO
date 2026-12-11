@@ -5,6 +5,7 @@ FastAPI application entry point.
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from admin.router import router as admin_router
 from alertas.router import router as alertas_router
 from alertas.router_ml import router as alertas_ml_router
 from auth.router import router as auth_router
@@ -57,6 +58,8 @@ app.include_router(reportes_router)
 app.include_router(ml_router)
 app.include_router(prediccion_router)
 app.include_router(chat_router)
+# INV-39 (H4a): el panel de usuarios del gerente
+app.include_router(admin_router)
 
 
 @app.get("/api/health", tags=["Health"])

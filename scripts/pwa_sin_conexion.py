@@ -36,6 +36,15 @@ resultados = []
 
 
 
+
+def cerrar_sesion(page):
+    """INV-39: «Cerrar sesión» va en el menú de usuario del encabezado (las iniciales); hasta la v4.0.0, en el pie del
+    menú lateral."""
+    boton = page.get_by_role("button", name="Cerrar sesión")
+    if not boton.is_visible():
+        page.get_by_role("button", name=re.compile(r"^Cuenta de ")).click()
+    boton.click()
+
 def boton_alertas(page):
     """INV-39: Alertas es la campana del encabezado («Alertas: N activas»); hasta la v4.0.0, un botón del menú lateral.
     El nombre que empieza con «Alertas» encuentra las dos."""
@@ -150,7 +159,7 @@ with sync_playwright() as p:
     contexto.set_offline(False)
     page.goto(f"{BASE}/dashboard")
     expect(page.get_by_role("heading", name="Dashboard")).to_be_visible(timeout=30000)
-    page.get_by_role("button", name="Cerrar sesión").click()
+    cerrar_sesion(page)
     page.wait_for_url("**/login")
     # Lo que estaba en curso al cerrar la sesión llega después: tampoco debe volver a crear lo guardado
     page.wait_for_timeout(3000)

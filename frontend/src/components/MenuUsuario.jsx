@@ -4,11 +4,11 @@
  * bloque del pie del menú lateral, que con los accesos del encabezado (H1 y H3) queda solo con la navegación.
  */
 import { useEffect, useRef, useState } from 'react'
-import { LogOut, UserRound } from 'lucide-react'
+import { LogOut, UserRound, Users } from 'lucide-react'
 import { ROLES_NOMBRE } from '../utils/etiquetas'
 import { iniciales } from '../utils/formato'
 
-export default function MenuUsuario({ user, version, onMiCuenta, onSalir }) {
+export default function MenuUsuario({ user, version, onMiCuenta, onUsuarios, onSalir }) {
   const [abierto, setAbierto] = useState(false)
   const caja = useRef(null)
 
@@ -54,6 +54,13 @@ export default function MenuUsuario({ user, version, onMiCuenta, onSalir }) {
             className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left text-slate-700 hover:bg-slate-50">
             <UserRound className="w-4 h-4" aria-hidden="true" /> Mi cuenta
           </button>
+          {/* INV-39 (H4a): el panel de usuarios es solo del gerente */}
+          {user?.rol === 'gerente' && onUsuarios && (
+            <button type="button" onClick={elegir(onUsuarios)}
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left text-slate-700 hover:bg-slate-50">
+              <Users className="w-4 h-4" aria-hidden="true" /> Usuarios
+            </button>
+          )}
           <button type="button" onClick={elegir(onSalir)}
             className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left text-slate-700 hover:bg-red-50 hover:text-red-700">
             <LogOut className="w-4 h-4" aria-hidden="true" /> Cerrar sesión
