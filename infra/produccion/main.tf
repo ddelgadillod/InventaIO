@@ -53,7 +53,11 @@ module "ambiente" {
   # Lo crea despliegue/aws/fase1_despliegue_automatico.sh con ENTORNO=produccion, antes del primer plan
   rol_github = "inventaio-gha-produccion"
 
-  # Siempre encendida (P16 es solo para staging) y protegida contra el borrado desde la API
-  horario          = null
+  # Decisión del usuario del 11-dic: de lunes a sábado a las 13:00 y todos los días a las 21:00, hora de Bogotá. Mientras
+  # está apagada, la alarma de salud queda en silencio (salud.tf). Protegida contra el borrado desde la API
+  horario = {
+    encender = "cron(0 13 ? * MON-SAT *)"
+    apagar   = "cron(0 21 * * ? *)"
+  }
   proteger_borrado = true
 }

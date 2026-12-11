@@ -7,11 +7,11 @@ Producción corre con la misma receta de staging: k3s en una EC2, la web en S3 c
 
 La infraestructura se crea con `infra/README.md`, en la sección «Producción». Esta guía sigue desde ahí.
 
-**Costo estimado:** ~US$57 a 59 al mes, con la máquina de tareas.
+**Costo estimado:** ~US$36 a 38 al mes, con la máquina de tareas y el horario de la máquina.
 
 | Dónde | Qué |
 | --- | --- |
-| La máquina | `inventaio-produccion-k3s`, siempre encendida. Se entra por Session Manager como `ec2-user`: `sudo -iu ec2-user` |
+| La máquina | `inventaio-produccion-k3s`. Se enciende de lunes a sábado a las 13:00 y se apaga todos los días a las 21:00, hora de Bogotá; fuera de ese horario se enciende a mano desde la consola de EC2. Se entra por Session Manager como `ec2-user`: `sudo -iu ec2-user` |
 | La base | RDS `inventaio-produccion`, PostgreSQL 16, sin acceso público. Las aplicaciones llegan por el Service `postgres` |
 | Los secretos | Parameter Store, en `/inventaio/produccion/`. Nunca van en el repositorio, en el chat ni en Jira |
 | Las claves de las personas | Un archivo privado en el equipo de quien opera, `~/.config/inventaio/claves-produccion.json`, con la forma `{correo: clave}` |
@@ -69,6 +69,7 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
 ## 2. Cada versión
 
 - **Una versión nueva** es una etiqueta `vX.Y.Z` sobre `main`, después del PR de la release. Se aprueba en «Review deployments», como en el paso 5.
+- **Solo en horario.** Con la máquina apagada, el despliegue falla sin tocar nada y la web no se publica. Se enciende la máquina y se vuelve a correr el flujo.
 - **Si el humo falla**, el despliegue vuelve solo al tag anterior y la corrida queda en rojo.
 - **Vuelta atrás a mano**, en la máquina:
   ```bash
@@ -85,7 +86,7 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
 | Semanal | `s3://<bucket>/volcados/produccion-semanal-<fecha>/`, cifrada; dw y app | Hasta que se borre | `restaurar_staging.sh --recargar produccion-semanal-<fecha>`, en la máquina |
 | Disco de la máquina | Instantánea diaria a las 22:30 | 7 días | Una máquina nueva desde la instantánea |
 
-**La copia semanal** la hace `scripts/bd/copia_semanal.sh` los domingos a las 3:00 de Bogotá, con el temporizador que instala el primer arranque.
+**La copia semanal** la hace `scripts/bd/copia_semanal.sh` los domingos a las 3:00 de Bogotá, con el temporizador que instala el primer arranque. Con el horario, la máquina está apagada a esa hora y la copia corre al encender el lunes, porque el temporizador recupera las corridas perdidas.
 - Próxima corrida: `systemctl list-timers inventaio-copia-semanal.timer`.
 - Qué hizo: `journalctl -u inventaio-copia-semanal`.
 - A mano: `bash /opt/inventaio/repo/scripts/bd/copia_semanal.sh`.
@@ -123,6 +124,7 @@ Todas avisan al correo de los avisos, salvo el presupuesto, que avisa directo.
 - **La máquina:** chequeo del sistema (AWS la recupera), chequeo de la instancia (la reinicia), CPU, créditos cobrados, memoria y disco.
 - **La RDS:** menos de 2 GB libres, CPU por encima del 80 % y memoria baja.
 - **La salud:** `/api/health` no responde por CloudFront durante 3 minutos, o la máquina deja de reportarlo. Lo pide la propia máquina cada minuto (`scripts/salud_publica.sh`, temporizador `inventaio-salud`). Para ver sus fallas: `journalctl -u inventaio-salud`.
+  - **Fuera del horario** la alarma queda en silencio: a las 21:00 se le quitan las acciones y a las 13:20 se le devuelven (`salud.tf`). Si al encender algo falla, la alarma ya está en ALARM y no avisa: conviene una mirada a `/api/health` al empezar el día.
 - **El presupuesto:** `inventaio-mensual`, al 50, 80 y 100 % del gasto y al 100 % del pronóstico.
 
 **Probar la alarma de salud** (caso de prueba «Alarma»). Se hace fuera del horario de uso, porque las personas ven errores mientras dura:
