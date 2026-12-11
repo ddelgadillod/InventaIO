@@ -489,3 +489,42 @@ describe('Vera sin conexión (INV-70)', () => {
     expect(screen.getByRole('button', { name: 'Enviar pregunta' })).toBeDisabled()
   })
 })
+
+describe('Resumen al abrir Vera (INV-39, H5)', () => {
+  const KPIS = { 'GET /api/reportes/kpis': { body: { productos_en_riesgo: 193, stock_valorizado: 79900000 } } }
+  const ALERTAS = { 'GET /api/alertas/resumen': { body: { items: [], por_tipo: {}, fecha_inventario: '2026-09-30',
+    global_: { critica: 187, alta: 60, media: 782, total: 1029 } } } }
+
+  it('antes de la primera pregunta muestra las cifras del rol en tarjetas; al preguntar, se va', async () => {
+    simularApi({ ...KPIS, ...ALERTAS, [RUTA]: { sse: textoSSE(FLUJO_ALERTAS) } })
+    await abrirVera(USUARIOS.adminNorte)
+    const resumen = await screen.findByRole('region', { name: 'Tu resumen' })
+    expect(resumen).toHaveTextContent('Tu resumen · LA 21')
+    const tarjetas = within(resumen).getByRole('list', { name: 'Cifras destacadas' })
+    expect(within(tarjetas).getAllByRole('listitem').map(li => li.firstChild.textContent))
+      .toEqual(['Alertas críticas', 'Alertas altas', 'Productos en riesgo', 'Stock valorizado'])
+    expect(resumen).toHaveTextContent('187')
+    expect(resumen).toHaveTextContent('de 1.029 activas')
+    expect(resumen).toHaveTextContent('Inventario al')
+    // Las preguntas rápidas siguen debajo
+    expect(screen.getByRole('group', { name: 'Preguntas rápidas' })).toBeInTheDocument()
+
+    await preguntar('¿Alertas?')
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Tu resumen' })).not.toBeInTheDocument())
+  })
+
+  it('el gerente ve el alcance de todas las ubicaciones', async () => {
+    simularApi({ ...KPIS, ...ALERTAS })
+    await abrirVera(USUARIOS.gerente)
+    expect(await screen.findByRole('region', { name: 'Tu resumen' })).toHaveTextContent('Tu resumen · todas las ubicaciones')
+  })
+
+  it('si las consultas fallan no muestra el resumen, y el saludo sigue', async () => {
+    simularApi({ 'GET /api/reportes/kpis': { status: 500, body: {} }, 'GET /api/alertas/resumen': { status: 500, body: {} } })
+    await abrirVera(USUARIOS.gerente)
+    await waitFor(() => expect(screen.queryByText('Preparando tu resumen…')).not.toBeInTheDocument())
+    expect(screen.queryByRole('region', { name: 'Tu resumen' })).not.toBeInTheDocument()
+    expect(screen.getByText(/la asistente de InventAI\/o/)).toBeInTheDocument()
+  })
+})
+

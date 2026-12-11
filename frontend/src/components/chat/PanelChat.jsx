@@ -10,6 +10,7 @@ import { useConsulta } from '../../hooks/useConsulta'
 import useConexion from '../../hooks/useConexion'
 import { TURNOS_QUE_RECUERDA_EL_AGENTE, describirSalud, etapaDe, seRecortaLaConversacion } from '../../utils/chat'
 import { preguntasRapidas } from '../../utils/preguntasRapidas'
+import ResumenInicio from './ResumenInicio'
 
 // Distancia al final (px) bajo la cual la lista sigue lo que va llegando
 const PEGADO_AL_FINAL_PX = 48
@@ -185,6 +186,8 @@ export default function PanelChat() {
             {mensajes.length === 0 && (
               <div className="text-sm text-slate-600 space-y-3">
                 <p><span className="font-semibold text-brand-navy">Hola, soy Vera</span>, la asistente de InventAI/o. Respondo con los datos de tu inventario, alertas, ventas y recomendaciones.</p>
+                {/* INV-39 (H5): las cifras del rol antes de la primera pregunta; sin red, Vera no está disponible */}
+                <ResumenInicio activo={!noDisponible} />
                 {rapidas.titulo && <p className="text-xs font-semibold text-slate-500">Sobre {rapidas.titulo}:</p>}
                 <Botones textos={rapidas.preguntas} onElegir={mandar} deshabilitado={ocupado || noDisponible} etiqueta="Preguntas rápidas" />
               </div>
