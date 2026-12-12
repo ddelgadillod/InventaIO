@@ -327,3 +327,61 @@ def test_calculo_con_la_bodega_real(bodega_real, modelo_loader):
         assert grupo["estado"] in cal.ESTADOS
         assert (grupo["estado"] == "insuficiente") == (grupo["filas"] < cal.MINIMO_FILAS)
     assert resultado["estado"] == cal.evaluar(resultado["grupos"])["estado"]
+
+
+# ── Predicciones guardadas ────────────────────────────────────────────────
+
+def lote(desde, hasta, codigos=("P1", "P2"), sucursal="PRINCIPAL", limite=1e9):
+    return pd.DataFrame({"codigo_item": list(codigos), "sucursal": sucursal, "rama": "intermitente", "estrato": "cola",
+                         "q50": 1.0, "limite": limite, "objetivo": 0.893,
+                         "ventana_desde": pd.Timestamp(desde), "ventana_hasta": pd.Timestamp(hasta)})
+
+
+def test_comparar_guardadas_solo_las_ventanas_del_mes_ya_vendidas(bodega):
+    datos = cal.cargar_datos(bodega)
+    mes = pd.Period("2025-06", "M")
+    guardadas = pd.concat([lote("2025-06-02", "2025-06-16", ("P1", "P2", "PX")),     # PX ya no está en la foto
+                           lote("2025-06-02", "2025-06-16", ("P1",)),                 # el mismo par y ventana: una vez
+                           lote("2025-06-02", "2025-06-16", ("P1",), sucursal="LA 21"),   # sin ventas: 0
+                           lote("2025-06-20", "2025-07-04", ("P1",)),                 # termina después del último dato
+                           lote("2025-05-01", "2025-05-15", ("P1",))], ignore_index=True)   # de otro mes
+    tabla = cal.comparar_guardadas(guardadas, datos, mes)
+    assert list(tabla.columns) == ["rama", "estrato", "objetivo", "limite", "vendido", "cubre"]
+    assert len(tabla) == 3
+    p1 = datos.ventas[("P1", "PRINCIPAL")]
+    p2 = datos.ventas[("P2", "PRINCIPAL")]
+    assert sorted(tabla["vendido"]) == sorted([0.0, p1["2025-06-02":"2025-06-16"].sum(),
+                                               p2["2025-06-02":"2025-06-16"].sum()])
+    assert tabla["cubre"].all()
+    assert cal.comparar_guardadas(None, datos, mes).empty
+    assert cal.comparar_guardadas(guardadas, datos, mes, factor_ventas=2.0)["vendido"].sum() == \
+        pytest.approx(2 * tabla["vendido"].sum())
+
+
+def test_calcular_decide_con_las_guardadas(bodega, modelo_loader):
+    datos = cal.cargar_datos(bodega)
+    resultado = cal.calcular(datos, modelo_loader, guardadas=lote("2025-06-02", "2025-06-16", limite=0.0))
+    assert resultado["fuente"] == "guardadas" and resultado["filas"] == 2
+    assert resultado["grupos"][0]["cobertura"] == 0.0                # límite 0: no cubre lo vendido
+    assert resultado["reconstruidas"]["filas"] > 0 and resultado["reconstruidas"]["estado"] == "insuficiente"
+    sin_comparables = cal.calcular(datos, modelo_loader, guardadas=lote("2025-07-01", "2025-07-15"))
+    assert sin_comparables["fuente"] == "reconstruidas" and "reconstruidas" not in sin_comparables
+
+
+def test_corrida_con_lotes_guardados(bodega, modelo_loader, tmp_path):
+    from prediccion.lote_servido import a_csv_gz
+
+    carpeta = tmp_path / "predicciones"
+    carpeta.mkdir()
+    assert cal.leer_guardadas(carpeta).empty and cal.huella_guardadas(None) == "ninguna"
+    mlflow, salida = MLflowFalso(), tmp_path / "c.json"
+    primero = cal.correr(bodega, modelo_loader, mlflow, salida, guardadas_dir=carpeta)
+    assert primero["fuente"] == "reconstruidas" and mlflow.runs[0]["tags"]["guardadas"] == "ninguna"
+
+    (carpeta / "2025-06-01.csv.gz").write_bytes(a_csv_gz(lote("2025-06-02", "2025-06-16")))
+    segundo = cal.correr(bodega, modelo_loader, mlflow, salida, guardadas_dir=carpeta)
+    assert segundo["reutilizado"] is False and segundo["fuente"] == "guardadas"
+    run = mlflow.runs[1]
+    assert run["tags"]["guardadas"] == cal.huella_guardadas(carpeta) != "ninguna"
+    assert run["tags"]["reconstruidas_estado"] == "insuficiente" and "reconstruidas_fuera" in run["metricas"]
+    assert cal.correr(bodega, modelo_loader, mlflow, salida, guardadas_dir=carpeta)["reutilizado"] is True

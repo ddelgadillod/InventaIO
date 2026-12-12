@@ -219,17 +219,67 @@ def reconstruir(datos: Datos, modelo_loader, origenes, factor_ventas: float = 1.
     return tabla, sin_historia
 
 
-def calcular(datos: Datos, modelo_loader, factor_ventas: float = 1.0) -> dict:
-    """El resultado completo del mes evaluado, sin datos del negocio."""
+def leer_guardadas(carpeta) -> pd.DataFrame:
+    """Los lotes guardados cada semana (`*.csv.gz` de la carpeta, prediccion/lote_servido.py), con las ventanas como
+    fechas y los códigos como texto. Sin archivos, una tabla vacía."""
+    archivos = sorted(Path(carpeta).glob("*.csv.gz"))
+    if not archivos:
+        return pd.DataFrame()
+    tabla = pd.concat([pd.read_csv(a, dtype={"codigo_item": str, "sucursal": str, "estrato": str}) for a in archivos],
+                      ignore_index=True)
+    for columna in ("ventana_desde", "ventana_hasta"):
+        tabla[columna] = pd.to_datetime(tabla[columna])
+    return tabla
+
+
+def huella_guardadas(carpeta) -> str:
+    """Huella de los nombres de los lotes guardados: un lote nuevo pide calcular otra vez, aunque los datos no cambien."""
+    nombres = sorted(a.name for a in Path(carpeta).glob("*.csv.gz")) if carpeta else []
+    return hashlib.sha256("|".join(nombres).encode()).hexdigest()[:12] if nombres else "ninguna"
+
+
+def comparar_guardadas(guardadas: pd.DataFrame | None, datos: Datos, mes: pd.Period,
+                       factor_ventas: float = 1.0) -> pd.DataFrame:
+    """Las predicciones guardadas cuya ventana terminó dentro de `mes` y ya tiene ventas (termina en o antes del último
+    dato), frente a lo vendido entre sus fechas. Un par guardado dos veces con la misma ventana cuenta una vez, y los
+    productos que ya no están en la foto no se comparan. Mismas columnas que `reconstruir`."""
+    columnas = ["rama", "estrato", "objetivo", "limite", "vendido", "cubre"]
+    if guardadas is None or guardadas.empty:
+        return pd.DataFrame(columns=columnas)
+    g = guardadas[(guardadas["ventana_hasta"].dt.to_period("M") == mes)
+                  & (guardadas["ventana_hasta"] <= datos.calendario.ultima_fecha)
+                  & guardadas["codigo_item"].isin(list(datos.catalogo))]
+    g = g.drop_duplicates(["codigo_item", "sucursal", "ventana_desde", "ventana_hasta"], keep="last")
+    vendido = []
+    for codigo, sucursal, desde, hasta in zip(g["codigo_item"], g["sucursal"], g["ventana_desde"], g["ventana_hasta"]):
+        serie = datos.ventas.get((codigo, sucursal))
+        vendido.append(0.0 if serie is None else float(serie[(serie.index >= desde) & (serie.index <= hasta)].sum()))
+    tabla = g[["rama", "estrato", "objetivo", "limite"]].reset_index(drop=True)
+    tabla["vendido"] = np.array(vendido, dtype=float) * factor_ventas
+    tabla["cubre"] = tabla["vendido"] <= tabla["limite"]
+    return tabla[columnas]
+
+
+def calcular(datos: Datos, modelo_loader, factor_ventas: float = 1.0, guardadas: pd.DataFrame | None = None) -> dict:
+    """El resultado completo del mes evaluado, sin datos del negocio. Si hay predicciones guardadas con su ventana
+    terminada en el mes, el estado se decide con ellas y las reconstruidas quedan al lado, como referencia."""
     t0 = time.monotonic()
     mes = mes_evaluado(datos.calendario)
     origenes = origenes_del_mes(datos.calendario.habiles, mes)
     if len(origenes) == 0:
         raise LookupError(f"no hay orígenes cuya ventana termine en {mes}: faltan ventas de ese mes")
-    filas, sin_historia = reconstruir(datos, modelo_loader, origenes, factor_ventas)
+    reconstruidas, sin_historia = reconstruir(datos, modelo_loader, origenes, factor_ventas)
+    comparables = comparar_guardadas(guardadas, datos, mes, factor_ventas)
+    fuente = "guardadas" if not comparables.empty else "reconstruidas"
+    filas = comparables if fuente == "guardadas" else reconstruidas
     if filas.empty:
         raise LookupError("ningún par servido tiene historia suficiente en los orígenes del mes")
     grupos = coberturas(filas)
+    referencia = {}
+    if fuente == "guardadas":
+        grupos_reconstruidas = coberturas(reconstruidas)
+        referencia = {"reconstruidas": {"filas": int(len(reconstruidas)), **evaluar(grupos_reconstruidas),
+                                        "grupos": grupos_reconstruidas}}
     return {
         "hu": "INV-73",
         "mes_evaluado": str(mes),
@@ -237,7 +287,8 @@ def calcular(datos: Datos, modelo_loader, factor_ventas: float = 1.0) -> dict:
         "fecha_inventario": datos.fecha_inventario.date().isoformat(),
         "origenes": {"n": int(len(origenes)), "desde": origenes[0].date().isoformat(),
                      "hasta": origenes[-1].date().isoformat(), "horizonte": HORIZONTE},
-        "fuente": "reconstruidas",
+        "fuente": fuente,
+        **referencia,
         "version_datos": version_datos(datos),
         "version_modelo": version_modelo(modelo_loader.modelos_dir),
         "simulada": None if factor_ventas == 1.0 else factor_ventas,
@@ -257,15 +308,16 @@ def _nombre(grupo: dict) -> str:
     return grupo["rama"] + (f"_{grupo['estrato']}" if grupo["estrato"] else "")
 
 
-def buscar_evaluado(mlflow, huella_datos: str, huella_modelo: str):
-    """(run_id, resultado) de la última corrida no simulada con las mismas versiones, o None."""
+def buscar_evaluado(mlflow, huella_datos: str, huella_modelo: str, huella_lotes: str = "ninguna"):
+    """(run_id, resultado) de la última corrida no simulada con las mismas versiones y los mismos lotes guardados, o
+    None."""
     experimento = mlflow.get_experiment_by_name(EXPERIMENTO)
     if experimento is None:
         return None
     runs = mlflow.search_runs(
         experiment_ids=[experimento.experiment_id], max_results=1, order_by=["attributes.start_time DESC"],
         filter_string=(f"tags.version_datos = '{huella_datos}' and tags.version_modelo = '{huella_modelo}' "
-                       "and tags.simulada = 'no'"),
+                       f"and tags.guardadas = '{huella_lotes}' and tags.simulada = 'no'"),
         output_format="list")
     if not runs:
         return None
@@ -283,12 +335,17 @@ def registrar(mlflow, resultado: dict) -> str:
                          "mes_evaluado": resultado["mes_evaluado"], "simulada": str(simulada) if simulada else "no",
                          "version_datos": resultado["version_datos"]["huella"],
                          "version_modelo": resultado["version_modelo"],
+                         "guardadas": resultado.get("huella_guardadas", "ninguna"),
                          "acciones": "; ".join(f"{a['rama']}: {a['accion']}" for a in resultado["acciones"]) or "ninguna"})
+        if "reconstruidas" in resultado:
+            mlflow.set_tags({"reconstruidas_estado": resultado["reconstruidas"]["estado"]})
         mlflow.log_params({"fecha_datos": resultado["fecha_datos"], "fecha_inventario": resultado["fecha_inventario"],
                            "origenes": resultado["origenes"]["n"], "origen_desde": resultado["origenes"]["desde"],
                            "origen_hasta": resultado["origenes"]["hasta"], "horizonte": HORIZONTE,
                            "tolerancia": TOLERANCIA, "limite": LIMITE, "minimo_filas": MINIMO_FILAS})
         metricas = {"fuera": resultado["fuera"], "filas": resultado["filas"], "segundos": resultado["segundos"]}
+        if "reconstruidas" in resultado:
+            metricas["reconstruidas_fuera"] = resultado["reconstruidas"]["fuera"]
         if resultado["desvio_maximo"] is not None:
             metricas["desvio_maximo"] = resultado["desvio_maximo"]
         for grupo in resultado["grupos"]:
@@ -299,22 +356,26 @@ def registrar(mlflow, resultado: dict) -> str:
     return run.info.run_id
 
 
-def correr(bodega, modelo_loader, mlflow, salida: Path, factor_ventas: float = 1.0, forzar: bool = False) -> dict:
-    """La corrida mensual: si las versiones ya se evaluaron (y no es simulada ni forzada), devuelve el último resultado;
-    si no, calcula y registra. Escribe el resultado en `salida` en los dos casos."""
+def correr(bodega, modelo_loader, mlflow, salida: Path, factor_ventas: float = 1.0, forzar: bool = False,
+           guardadas_dir: Path | None = None) -> dict:
+    """La corrida mensual: si las versiones y los lotes guardados ya se evaluaron (y no es simulada ni forzada), devuelve
+    el último resultado; si no, calcula y registra. Escribe el resultado en `salida` en los dos casos."""
     datos = cargar_datos(bodega)
+    lotes = huella_guardadas(guardadas_dir)
     previo = None
     if factor_ventas == 1.0 and not forzar:
-        previo = buscar_evaluado(mlflow, version_datos(datos)["huella"], version_modelo(modelo_loader.modelos_dir))
+        previo = buscar_evaluado(mlflow, version_datos(datos)["huella"], version_modelo(modelo_loader.modelos_dir), lotes)
     if previo:
         run_id, resultado = previo
         resultado = {**resultado, "reutilizado": True, "run_id": run_id}
         print(f"sin datos nuevos: {resultado['mes_evaluado']} ya se evaluó (run {run_id}), estado {resultado['estado']}")
     else:
-        resultado = calcular(datos, modelo_loader, factor_ventas)
+        guardadas = leer_guardadas(guardadas_dir) if guardadas_dir else None
+        resultado = {**calcular(datos, modelo_loader, factor_ventas, guardadas), "huella_guardadas": lotes}
         resultado = {**resultado, "reutilizado": False, "run_id": registrar(mlflow, resultado)}
-        print(f"calibración de {resultado['mes_evaluado']}: {resultado['estado']}, {resultado['fuera']} grupos fuera, "
-              f"{resultado['origenes']['n']} orígenes, {resultado['segundos']} s (run {resultado['run_id']})")
+        print(f"calibración de {resultado['mes_evaluado']} con las predicciones {resultado['fuente']}: "
+              f"{resultado['estado']}, {resultado['fuera']} grupos fuera, {resultado['origenes']['n']} orígenes, "
+              f"{resultado['segundos']} s (run {resultado['run_id']})")
     Path(salida).write_text(json.dumps(resultado, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return resultado
 
@@ -339,6 +400,8 @@ def main(argv=None) -> int:
     p.add_argument("--simular-descalibracion", type=float, default=1.0, metavar="FACTOR",
                    help="multiplica lo vendido para probar el aviso; el run queda marcado como simulado")
     p.add_argument("--forzar", action="store_true", help="calcula aunque las versiones ya se hayan evaluado")
+    p.add_argument("--guardadas", type=Path, metavar="CARPETA",
+                   help="carpeta con los lotes guardados cada semana (*.csv.gz de predicciones/ en S3)")
     args = p.parse_args(argv)
     if args.simular_descalibracion <= 0:
         p.error("--simular-descalibracion debe ser mayor que 0")
@@ -360,7 +423,7 @@ def main(argv=None) -> int:
     loader.cargar_todos()
     try:
         correr(BodegaPostgres(crear_engine(args.bd)), loader, mlflow, args.salida, args.simular_descalibracion,
-               args.forzar)
+               args.forzar, args.guardadas)
     except (LookupError, CalendarioInsuficiente) as e:
         print(f"no se pudo calcular: {e}", file=sys.stderr)
         return 1

@@ -90,6 +90,12 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
 - Próxima corrida: `systemctl list-timers inventaio-copia-semanal.timer`.
 - Qué hizo: `journalctl -u inventaio-copia-semanal`.
 - A mano: `bash /opt/inventaio/repo/scripts/bd/copia_semanal.sh`.
+
+**El guardado de las predicciones servidas** (INV-73) lo hace `scripts/guardar_predicciones.sh` los lunes a las 14:00 de Bogotá, dentro del horario. Pide al servicio de pronóstico el lote de lo que sirve ese día y lo sube cifrado a `predicciones/` del bucket de la bodega, para que la corrida mensual de la calibración lo compare con lo vendido cuando lleguen las ventas. En una máquina preparada antes de INV-73, el temporizador se instala volviendo a correr `despliegue/preparar_k3s.sh` (sección del primer arranque) o a mano: `sudo install -m 644 /opt/inventaio/repo/despliegue/systemd/inventaio-predicciones.{service,timer} /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now inventaio-predicciones.timer`.
+- Próxima corrida: `systemctl list-timers inventaio-predicciones.timer`.
+- Qué hizo: `journalctl -u inventaio-predicciones`.
+- A mano: `bash /opt/inventaio/repo/scripts/guardar_predicciones.sh`.
+- Necesita el permiso de escritura en `predicciones/` del rol de la máquina (infra, paso 3 de INV-73).
 - Si la máquina se creó antes de este PR, el temporizador se instala así (es idempotente):
   ```bash
   git -C /opt/inventaio/repo pull --ff-only

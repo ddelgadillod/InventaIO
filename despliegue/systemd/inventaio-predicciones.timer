@@ -1,0 +1,12 @@
+# InventAI/o — Los lunes a las 14:00 de Bogotá, dentro del horario de producción (13:00 a 21:00) y lejos del arranque.
+# Si la máquina estaba apagada, corre al encender (Persistent); el script espera a que el servicio de pronóstico esté
+# listo. Próxima corrida: systemctl list-timers inventaio-predicciones.timer
+[Unit]
+Description=InventAI/o: guardado semanal de las predicciones servidas en S3
+
+[Timer]
+OnCalendar=Mon *-*-* 14:00:00 America/Bogota
+Persistent=true
+
+[Install]
+WantedBy=timers.target
