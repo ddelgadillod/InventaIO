@@ -62,7 +62,7 @@ app = FastAPI(
         "compras a proveedor (INV-21)."
     ),
     # La versión del producto (desde v2.1.0 es la misma en todos los servicios): scripts/version.py
-    version="4.0.0",
+    version="4.1.0",
     **rutas_de_documentacion(settings.ENTORNO),
     lifespan=lifespan,
 )
