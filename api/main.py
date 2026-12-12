@@ -36,7 +36,7 @@ app = FastAPI(
         "para distribuidores de abarrotes."
     ),
     # La versión del producto: la escribe scripts/version.py desde VERSION
-    version="4.0.0",
+    version="4.1.0",
     **rutas_de_documentacion(get_settings().ENTORNO),
 )
 
