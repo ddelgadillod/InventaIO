@@ -81,6 +81,8 @@ function rutas(cambios = {}) {
       body: PARES[`${params.id_producto}-${params.id_sucursal}`].detalle,
     }),
     ...Object.fromEntries(ventasDe),
+    // INV-73: la tarjeta de calibración del gerente; sus casos están en components/TarjetaCalibracion.test.jsx
+    'GET /api/ml/calibracion': { body: { estado_calculo: 'error', resultado: null, detalle: 'sin calibración en la prueba' } },
     ...cambios,
   }
 }
@@ -365,5 +367,22 @@ describe('Predicciones (INV-26)', () => {
     expect(init.signal.aborted).toBe(true)
     expect(screen.queryByText('3.366 unidades')).not.toBeInTheDocument()
     expect(screen.getByText('ARROZ ZULIA *500 GR')).toBeInTheDocument()
+  })
+})
+
+describe('Predicciones: calibración del pronóstico (INV-73)', () => {
+  it('el gerente ve la tarjeta y los demás roles no la piden', async () => {
+    const api = simularApi(rutas())
+    const { unmount } = renderConUsuario(<Predicciones />, USUARIOS.gerente)
+    expect(await screen.findByRole('region', { name: 'Calibración del pronóstico' })).toBeInTheDocument()
+    expect(await screen.findByText(/No se pudo calcular la calibración/)).toBeInTheDocument()
+    unmount()
+    for (const usuario of [USUARIOS.adminPrincipal, USUARIOS.bodega]) {
+      const { unmount: salir } = renderConUsuario(<Predicciones />, usuario)
+      await screen.findByRole('searchbox', { name: 'Buscar producto' })
+      expect(screen.queryByRole('region', { name: 'Calibración del pronóstico' })).not.toBeInTheDocument()
+      salir()
+    }
+    expect(api.llamadas.filter(l => l.ruta === '/api/ml/calibracion')).toHaveLength(1)
   })
 })

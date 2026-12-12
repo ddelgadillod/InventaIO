@@ -145,9 +145,18 @@ La alarma `calibracion` avisa al tema de avisos cuando hay uno o más fuera. `--
 
 ### 4.5 Tarjeta (deseable)
 
-- Servicio de pronóstico: `GET /calibracion`, de solo lectura. El primer pedido lanza el cálculo en segundo plano y responde «calculando»; después responde desde la caché hasta que cambie la versión de los datos o del modelo.
-- API principal: `GET /api/ml/calibracion`, solo para el gerente, con la caché de lecturas.
-- Web: tarjeta «Calibración del pronóstico» en Predicciones, con la cobertura del mes evaluado por rama, el objetivo, el semáforo y la fecha de los datos. Los otros roles no la ven.
+- Servicio de pronóstico: `GET /api/calibracion`, de solo lectura. El primer pedido lanza el cálculo en segundo plano y
+  responde «calculando»; después responde desde la memoria hasta que cambie la fecha del último dato, la de la foto o la
+  huella de los modelos. Si falla, responde «error» y no reintenta con la misma versión hasta 15 minutos después.
+  Comparte un candado con el lote: los dos leen las series de todos los pares y no deben correr a la vez.
+- Core API: `GET /api/ml/calibracion`, solo para el gerente (403 a los demás), sin caché propia: la del servicio ya
+  responde al instante.
+- Web: tarjeta «Calibración del pronóstico» al final de Predicciones, solo para el gerente. Muestra la cobertura del mes
+  evaluado por rama frente a su objetivo, con el semáforo en texto y color, los estratos en el límite o fuera, y la acción
+  registrada. Mientras calcula, vuelve a consultar cada 10 s, hasta 5 minutos.
+- Recorrido local (12-dic, servicio y Core API de la rama, web en Vite): el gerente ve la tarjeta en escritorio y en
+  celular, sin desplazamiento horizontal; el primer cálculo tardó 91 s, con otra carga pesada en la misma máquina. El
+  administrador de sucursal y el de bodega no la ven, la página no la pide y la API les responde 403 (12 de 12).
 
 ## 5. Cambios de infraestructura (los aplica el usuario con OpenTofu)
 

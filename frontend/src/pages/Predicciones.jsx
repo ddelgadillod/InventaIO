@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { Bar, BarChart, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Info, Search, Sparkles } from 'lucide-react'
 import { getInventarioDetalle, getProductos, getVentasProducto, predecir } from '../api/client'
+import { useAuth } from '../api/AuthContext'
 import { useSucursal } from '../hooks/useSucursal'
 import { useConsulta } from '../hooks/useConsulta'
 import SucursalSelector from '../components/SucursalSelector'
 import EstadoConsulta from '../components/EstadoConsulta'
+import TarjetaCalibracion from '../components/TarjetaCalibracion'
 import { fmtCantidad, fmtCantidadConUnidad, fmtConteo, fmtDecimal, fmtFecha } from '../utils/formato'
 import { barrasPronostico } from '../utils/graficas'
 import {
@@ -37,6 +39,7 @@ const TONO_RIESGO = { urgente: 'rojo', alta: 'ambar', normal: 'verde', inconsist
 const TONO_ESTADO = { critico: 'rojo', bajo: 'ambar', ok: 'verde', inconsistencia: 'violeta' }
 
 export default function Predicciones() {
+  const { user } = useAuth()
   const { sucursalId, rawSucursalId, setSucursalId, showSelector, sucursalNombre } = useSucursal()
   const [producto, setProducto] = useState(null)
   // INV-79: fechas elegidas; vacías, los 15 días hábiles desde hoy
@@ -124,6 +127,9 @@ export default function Predicciones() {
       ) : (
         <Ayuda falta={{ producto: producto === null, sucursal: sucursalId === null }} />
       )}
+
+      {/* INV-73: la calibración del modelo, global y sin detalle por sucursal, es solo del gerente */}
+      {user?.rol === 'gerente' && <TarjetaCalibracion />}
     </div>
   )
 }

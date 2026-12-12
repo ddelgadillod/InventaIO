@@ -38,6 +38,10 @@ class ClienteML:
         """POST /api/transferencias del catálogo completo, con el balance."""
         return self._llamar("POST", "/api/transferencias", {"incluir_balance": True})
 
+    def calibracion(self) -> dict:
+        """GET /api/calibracion (INV-73): la calibración del mes evaluado, o «calculando» la primera vez."""
+        return self._llamar("GET", "/api/calibracion")
+
     def predecir(self, cuerpo: dict) -> dict:
         """POST /api/predict (INV-25). Sus 404 y 422 son errores de la petición
         (producto o sucursal desconocidos, historia insuficiente, sucursal no

@@ -13,6 +13,8 @@ algoritmos están en [`INV-20-ml-service.md`](INV-20-ml-service.md) (predicción
 | `POST /api/predict` | Demanda de un producto en una sucursal para los próximos 15 días hábiles |
 | `POST /api/transferencias` | Traslados sugeridos desde la Bodega Central y entre sucursales, y déficit neto para compras |
 | `POST /api/compras` | Compras sugeridas a proveedor para lo que los traslados no cubren |
+| `GET /api/calibracion` | Calibración del pronóstico en el último mes con ventas (INV-73) |
+| `GET /api/predicciones/lote` | Lote de las predicciones servidas hoy, como CSV comprimido (INV-73, uso interno) |
 
 Documentación interactiva (se genera del código): http://localhost:8001/api/docs
 y http://localhost:8001/api/redoc. El esquema OpenAPI está en `/api/openapi.json`.
@@ -540,3 +542,41 @@ Cómo se lee: los huevos en PRINCIPAL alcanzan para 2,2 días y el pedido llega
 en 10, así que la compra es urgente y llega tarde. Del durazno, las sucursales
 necesitan 101,28 hasta el 23 de enero; la Bodega tiene 49, así que se compran
 53. El arroz necesita 2.494,93, pero la Bodega tiene 2.757: no se compra.
+
+## GET /api/calibracion
+
+INV-73 (`docs/INV-73-requerimientos.md`). La cobertura del límite de negocio frente al objetivo de cada rama del modelo
+(0,893 en las no perecederas y 0,167 en la perecedera), por rama y por estrato de volumen, en las ventanas que terminaron
+en el último mes con las ventas completas, con un origen cada 5 días hábiles. La calcula
+`prediccion/calibracion.py`, el mismo módulo que usa la corrida mensual de la máquina de tareas.
+
+- La primera consulta tras datos o modelos nuevos lanza el cálculo en segundo plano (alrededor de un minuto) y responde
+  `estado_calculo: "calculando"`. Las siguientes responden `"listo"` desde la memoria del proceso, hasta que cambie la
+  fecha del último dato, la de la foto o la huella de `models/`.
+- Si el cálculo falla, responde `"error"` con el `detalle` y no lo reintenta con la misma versión hasta 15 minutos
+  después.
+- Comparte un candado con `GET /api/predicciones/lote`: los dos leen las series de todos los pares y nunca corren a la vez.
+
+| Campo | Qué es |
+| --- | --- |
+| `estado_calculo` | `listo`, `calculando` o `error` |
+| `resultado.mes_evaluado` | `AAAA-MM` |
+| `resultado.origenes` | `n`, `desde`, `hasta` y `horizonte` (15) |
+| `resultado.fuente` | `reconstruidas` (en el servicio, siempre) |
+| `resultado.grupos` | Una fila por rama (`estrato` nulo) y una por estrato: `filas`, `cobertura`, `objetivo`, `desvio` y `estado` (`dentro` hasta 0,03 de desvío, `limite` hasta 0,05, `fuera` más de 0,05, `insuficiente` con menos de 200 filas) |
+| `resultado.estado` y `resultado.fuera` | El estado más grave y cuántos grupos están fuera |
+| `resultado.acciones` | La acción registrada de cada rama con algún grupo fuera; nunca toca el modelo |
+| `detalle` | Por qué falló, con `estado_calculo: "error"` |
+
+Sin datos del negocio: no lleva códigos, nombres ni sucursales. El Core API la expone solo al gerente
+(`GET /api/ml/calibracion`).
+
+## GET /api/predicciones/lote
+
+INV-73, uso interno: lo pide cada semana `scripts/guardar_predicciones.sh` desde la máquina de producción y lo sube al
+bucket privado de la bodega. El Core API no la expone. Es un CSV comprimido (`application/gzip`) con lo que sirve hoy el
+pronóstico para todos los pares, como la recomendación de transferencias: `fecha_guardado`, `fecha_datos`,
+`fecha_operacion`, `ventana_desde`, `ventana_hasta`, `codigo_item`, `sucursal`, `rama`, `estrato`, `q50`, `limite`,
+`objetivo` y `version_modelo`. La cabecera `X-Pares` dice cuántas filas trae. Lleva códigos y sucursales: es dato del
+negocio.
+
