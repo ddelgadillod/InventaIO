@@ -2,9 +2,8 @@ import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router'
 import { AuthProvider, useAuth } from './api/AuthContext'
 import Login from './pages/Login'
 import GuardaRol from './components/GuardaRol'
-import CambiarPassword from './components/CambiarPassword'
 import Cargando from './components/Cargando'
-import { RUTAS, rutasDelRol, inicioDelRol } from './rutas'
+import { RUTAS, rutasDelMenu, rutasDelEncabezado, inicioDelRol } from './rutas'
 import { VERSION_TEXTO } from './version'
 import ChatProvider from './components/chat/ChatProvider'
 import useChatPanel from './hooks/useChatPanel'
@@ -12,10 +11,14 @@ import useMedia from './hooks/useMedia'
 import useTitulo from './hooks/useTitulo'
 import BotonChat from './components/chat/BotonChat'
 import AvisoConexion from './components/AvisoConexion'
+import AccesosEncabezado from './components/AccesosEncabezado'
+import MenuUsuario from './components/MenuUsuario'
+import CampanaNotificaciones from './components/CampanaNotificaciones'
+import { leerInicio } from './utils/preferencias'
 import AvisoActualizacion from './components/AvisoActualizacion'
 import RequiereConexion from './components/RequiereConexion'
 import useConexion from './hooks/useConexion'
-import { KeyRound, LogOut, Menu, X } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { Suspense, lazy, useState } from 'react'
 
 // Vera se carga al abrirla por primera vez: no pesa en el arranque (INV-35)
@@ -87,7 +90,6 @@ function AppShellContenido() {
   const navigate = useNavigate()
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [cambiandoPassword, setCambiandoPassword] = useState(false)
   const ancha = useMedia(PANTALLA_ANCHA)
   const menuFueraDePantalla = !ancha && !sidebarOpen
   // Maximizada o en el celular, Vera tapa la página: lo de atrás no debe recibir el foco
@@ -95,9 +97,12 @@ function AppShellContenido() {
   // INV-70: sin conexión solo funcionan las vistas marcadas `sinConexion` (rutas.js)
   const { enLinea } = useConexion()
 
-  // Menú y rutas salen de RUTAS (A2.9); el título de la pestaña, también (M6)
-  const nav = rutasDelRol(user?.rol)
-  const inicio = inicioDelRol(user?.rol)
+  // Menú y rutas salen de RUTAS (A2.9); el título de la pestaña, también (M6). INV-39 (H1, H3): Alertas, Reportes y
+  // Recomendaciones van en el encabezado
+  const nav = rutasDelMenu(user?.rol)
+  const accesos = rutasDelEncabezado(user?.rol)
+  // INV-39 (H2): la página de inicio que la persona eligió en «Mi cuenta», si su rol la ve
+  const inicio = inicioDelRol(user?.rol, undefined, leerInicio(user?.id))
   const pagina = RUTAS.find(r => r.path === location.pathname)?.label
   useTitulo(pagina)
 
@@ -105,8 +110,6 @@ function AppShellContenido() {
     await logout()
     navigate('/login')
   }
-
-  const initials = user?.nombre?.split(' ').map(n => n[0]).join('').slice(0, 2) || '??'
 
   // h-dvh: en el celular, h-screen (100vh) incluye la barra del navegador y la página se desplazaba
   // M13: el primer Tab ofrece saltar el menú (WCAG 2.4.1); solo se ve con el foco
@@ -143,7 +146,7 @@ function AppShellContenido() {
           </button>
         </div>
 
-        <nav className="flex-1 px-3 mt-2 space-y-1">
+        <nav aria-label="Menú principal" className="flex-1 px-3 mt-2 space-y-1">
           {nav.map(({ path, label, icon: Icon, sinConexion }) => {
             const active = location.pathname === path
             const desactivado = !enLinea && !sinConexion
@@ -166,34 +169,7 @@ function AppShellContenido() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-white/10">
-          <div className="flex items-center gap-3 px-2 mb-3">
-            <div className="w-9 h-9 rounded-full bg-brand-blue flex items-center justify-center text-white text-xs font-bold">
-              {initials}
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-white truncate">{user?.nombre}</p>
-              <p className="text-xs text-white/50 capitalize">{user?.rol?.replace(/_/g, ' ')}</p>
-            </div>
-          </div>
-          <button
-            onClick={() => setCambiandoPassword(true)}
-            className="w-full flex items-center gap-2 px-4 py-2 rounded-lg text-white/50 hover:text-white hover:bg-white/5 text-sm transition-all"
-          >
-            <KeyRound className="w-4 h-4" />
-            Cambiar contraseña
-          </button>
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center gap-2 px-4 py-2 rounded-lg text-white/50 hover:text-red-400 hover:bg-white/5 text-sm transition-all"
-          >
-            <LogOut className="w-4 h-4" />
-            Cerrar sesión
-          </button>
-        </div>
       </aside>
-
-      {cambiandoPassword && <CambiarPassword onCerrar={() => setCambiandoPassword(false)} />}
 
       {/* Main content */}
       <div className="flex-1 flex flex-col overflow-hidden" inert={chatTapa ? '' : undefined}>
@@ -206,14 +182,19 @@ function AppShellContenido() {
             </button>
             {pagina && <p className="text-sm font-semibold text-slate-700 truncate">{pagina}</p>}
           </div>
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <AccesosEncabezado rutas={accesos} actual={location.pathname} ancha={ancha} enLinea={enLinea} onIr={navigate} />
+            {/* INV-39 (H4b): los recordatorios del gerente */}
+            <CampanaNotificaciones onIr={navigate} />
             {/* Solo admin_sucursal muestra la etiqueta fija — los demás tienen el selector en cada página */}
             {user?.rol === 'admin_sucursal' && user?.sucursal_nombre && (
               <span className="text-xs text-brand-blue bg-blue-50 px-3 py-1 rounded-full font-medium">
                 {user.sucursal_nombre}
               </span>
             )}
-            <span className="text-xs text-slate-500" title="Versión de InventAI/o">{VERSION_TEXTO}</span>
+            <span className="hidden sm:inline text-xs text-slate-500" title="Versión de InventAI/o">{VERSION_TEXTO}</span>
+            <MenuUsuario user={user} version={VERSION_TEXTO} onMiCuenta={() => navigate('/cuenta')}
+              onUsuarios={() => navigate('/usuarios')} onSalir={handleLogout} />
           </div>
         </header>
         <AvisoConexion />

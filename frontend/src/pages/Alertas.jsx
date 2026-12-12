@@ -9,6 +9,7 @@ import DistintivoBodega from '../components/DistintivoBodega'
 import DistintivoIA from '../components/DistintivoIA'
 import FiltroMultiple from '../components/FiltroMultiple'
 import BotonPreguntarVera from '../components/chat/BotonPreguntarVera'
+import BotonRecordatorio from '../components/BotonRecordatorio'
 import { preguntaDeAlerta } from '../utils/preguntasRapidas'
 import { AlertTriangle, XCircle, Clock, RotateCcw, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
 import { fmtConteo, fmtFecha, fmtNumero } from '../utils/formato'
@@ -303,7 +304,11 @@ function TarjetaAlerta({ alerta, ia = false }) {
         {/* El área de clic del ícono (32 px) no agranda la línea del detalle */}
         <div className="flex items-center justify-between gap-2 mt-1">
           <p className="text-xs text-slate-600">{alerta.detalle}</p>
-          <BotonPreguntarVera pregunta={preguntaDeAlerta(alerta)} className="shrink-0 -my-2 -mr-1" />
+          <div className="flex items-center shrink-0 -my-2 -mr-1">
+            {/* INV-39 (H4b): el gerente avisa a la ubicación de la alerta */}
+            <BotonRecordatorio alerta={alerta} />
+            <BotonPreguntarVera pregunta={preguntaDeAlerta(alerta)} />
+          </div>
         </div>
       </div>
     </div>

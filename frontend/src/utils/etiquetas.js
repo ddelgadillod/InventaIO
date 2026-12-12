@@ -140,3 +140,10 @@ export const ACCIONES_ALERTA = {
   pedido_urgente: 'Pedido urgente',
   ninguna: 'Ninguna',
 }
+
+// INV-39 (H2): el nombre de cada rol en el menú de usuario y en «Mi cuenta»
+export const ROLES_NOMBRE = {
+  gerente: 'Gerente',
+  admin_sucursal: 'Administrador de sucursal',
+  admin_bodega: 'Administrador de bodega',
+}

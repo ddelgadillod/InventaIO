@@ -13,7 +13,8 @@ const PRUEBA = [
 describe('rutas (A2.9)', () => {
   it('los tres roles ven todas las vistas y entran al Dashboard (H2, K5, V6)', () => {
     for (const rol of ['gerente', 'admin_sucursal', 'admin_bodega']) {
-      expect(rutasDelRol(rol).map(r => r.path)).toEqual(['/dashboard', '/inventario', '/alertas', '/reportes', '/predicciones', '/recomendaciones'])
+      const propias = rol === 'gerente' ? ['/cuenta', '/usuarios'] : ['/cuenta']   // INV-39: el panel, solo del gerente
+      expect(rutasDelRol(rol).map(r => r.path)).toEqual(['/dashboard', '/inventario', '/alertas', '/reportes', '/predicciones', '/recomendaciones', ...propias])
       expect(inicioDelRol(rol)).toBe('/dashboard')
     }
     expect(RUTAS.every(r => r.label && r.icon && r.pagina)).toBe(true)

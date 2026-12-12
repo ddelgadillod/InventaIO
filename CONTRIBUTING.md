@@ -183,7 +183,7 @@ perf(etl): optimize chunk size for train.csv processing
 | `v2.1.0` | R3 (intermedia) | 7 | Hardening para exponer + dependencias al día + Inventario en el celular + una sola versión del producto |
 | `v3.0.0` | R3 | 7 | Primera versión en la nube: staging en AWS con Bedrock, pronóstico evaluado con 2026 y desde hoy, reentrenamiento programado y Vera con 14 herramientas y la guía de uso |
 | `v4.0.0` | R4 | 8 | Producción en AWS con RDS, copias, alarmas y despliegue por etiqueta con aprobación + MLOps en la nube (máquina de tareas y validador en Lambda) + staging en k3s + PWA + Vera cita la guía + carga y seguridad + venta sin IVA |
-| `v4.1.0` | R4 | 9 | Pruebas con usuarios y sus ajustes de UX |
+| `v4.1.0` | R4 | 8 | Ajustes de las pruebas con usuarios: encabezado con la campana de alertas, inicio de Vera con resumen, Mi cuenta, panel de usuarios del gerente y recordatorios como notificaciones + horario de producción |
 | `v5.0.0` | R5 | 9 | Validación y entrega |
 
 Un release es una PR de `develop` a `main` (el ruleset de `main` no deja empujar) que se integra con **merge commit**, no con squash ni rebase, para que `main` y `develop` no se separen. Después se crea el tag sobre ese merge y se publica el GitHub Release con sus notas (`docs/releases/`).

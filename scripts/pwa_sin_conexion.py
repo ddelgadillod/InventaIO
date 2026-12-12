@@ -17,6 +17,7 @@ capturas muestran cifras del negocio: van a la carpeta privada de evidencias. Sa
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -33,6 +34,21 @@ CLAVES = json.loads(args.claves.expanduser().read_text()) if args.claves else No
 CHROME = os.environ.get("CHROME")
 resultados = []
 
+
+
+
+def cerrar_sesion(page):
+    """INV-39: «Cerrar sesión» va en el menú de usuario del encabezado (las iniciales); hasta la v4.0.0, en el pie del
+    menú lateral."""
+    boton = page.get_by_role("button", name="Cerrar sesión")
+    if not boton.is_visible():
+        page.get_by_role("button", name=re.compile(r"^Cuenta de ")).click()
+    boton.click()
+
+def boton_alertas(page):
+    """INV-39: Alertas es la campana del encabezado («Alertas: N activas»); hasta la v4.0.0, un botón del menú lateral.
+    El nombre que empieza con «Alertas» encuentra las dos."""
+    return page.get_by_role("button", name=re.compile(r"^Alertas")).first
 
 def ok(nombre, condicion, detalle=""):
     resultados.append((nombre, bool(condicion), detalle))
@@ -81,10 +97,10 @@ with sync_playwright() as p:
     cdp.detach()
     ok("Chrome no reporta errores de instalación", not errores, "; ".join(e.get("errorId", "") for e in errores))
     page.wait_for_load_state("networkidle")
-    page.get_by_role("navigation").get_by_role("button", name="Alertas").click()
-    expect(page.get_by_role("heading", name="Alertas")).to_be_visible()
+    boton_alertas(page).click()
+    expect(page.get_by_role("heading", name="Alertas", exact=True)).to_be_visible()
     # Con la lista en pantalla, el service worker la guarda justo después de responder: se espera a que quede escrita
-    expect(page.get_by_text("alertas activas")).to_be_visible(timeout=60000)
+    expect(page.get_by_text(re.compile(r"\d alertas? activas?")).first).to_be_visible(timeout=60000)
     for _ in range(30):
         if any(c.split("/api/")[1].startswith("alertas?") for c in claves_guardadas(page)):
             break
@@ -106,15 +122,14 @@ with sync_playwright() as p:
     ok("banner «Sin conexión» con la fecha de lo guardado", "guardados el" in page.locator("[role=status]").first.inner_text(),
        page.locator("[role=status]").first.inner_text())
     ok("los datos del Dashboard se ven", page.get_by_text("Ventas del día").count() > 0)
-    menu = page.get_by_role("navigation")
     ok("Inventario desactivado con «Requiere conexión»",
-       menu.get_by_role("button", name="Inventario Requiere conexión").is_disabled())
-    ok("Alertas sigue activo", menu.get_by_role("button", name="Alertas").is_enabled())
+       page.get_by_role("navigation").get_by_role("button", name="Inventario Requiere conexión").is_disabled())
+    ok("Alertas sigue activo", boton_alertas(page).is_enabled())
     ok("Vera deshabilitada", page.get_by_role("button", name="Vera necesita conexión").is_disabled())
     page.screenshot(path=str(CAPTURAS / "01-dashboard-sin-conexion.png"), full_page=False)
 
-    menu.get_by_role("button", name="Alertas").click()
-    expect(page.get_by_role("heading", name="Alertas")).to_be_visible()
+    boton_alertas(page).click()
+    expect(page.get_by_role("heading", name="Alertas", exact=True)).to_be_visible()
     page.wait_for_timeout(800)
     ok("las Alertas por reglas guardadas se ven", page.get_by_text("alertas activas").count() > 0)
     page.screenshot(path=str(CAPTURAS / "02-alertas-sin-conexion.png"))
@@ -144,7 +159,7 @@ with sync_playwright() as p:
     contexto.set_offline(False)
     page.goto(f"{BASE}/dashboard")
     expect(page.get_by_role("heading", name="Dashboard")).to_be_visible(timeout=30000)
-    page.get_by_role("button", name="Cerrar sesión").click()
+    cerrar_sesion(page)
     page.wait_for_url("**/login")
     # Lo que estaba en curso al cerrar la sesión llega después: tampoco debe volver a crear lo guardado
     page.wait_for_timeout(3000)

@@ -4,7 +4,7 @@ Request/response models for login, tokens, profile, password change.
 """
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 # ── Requests ────────────────────────────────────────
 
@@ -30,6 +30,22 @@ class PasswordChangeRequest(BaseModel):
         "current_password": "admin123",
         "new_password": "nuevaPassword456"
     }}}
+
+
+class PerfilUpdateRequest(BaseModel):
+    """INV-39 (H2): la persona solo cambia su nombre. El correo, el rol y la sucursal los cambia el gerente; un campo de
+    más se rechaza (extra=forbid), para que nadie se cambie el rol por aquí."""
+    nombre: str = Field(..., min_length=1, max_length=100)
+
+    @field_validator("nombre")
+    @classmethod
+    def sin_espacios_sobrantes(cls, valor: str) -> str:
+        valor = " ".join(valor.split())
+        if not valor:
+            raise ValueError("El nombre no puede quedar vacío")
+        return valor
+
+    model_config = {"extra": "forbid", "json_schema_extra": {"example": {"nombre": "Laura Gómez"}}}
 
 
 # ── Responses ───────────────────────────────────────
