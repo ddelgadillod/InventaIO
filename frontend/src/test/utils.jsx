@@ -75,7 +75,7 @@ export function simularApi(rutas = {}) {
     llamadas.push(llamada)
     const clave = `${metodo} ${u.pathname}`
     let r = rutas[clave] ?? (clave === 'GET /api/consulta/sucursales' ? { body: SUCURSALES } : null)
-    if (typeof r === 'function') r = r(llamada)
+    if (typeof r === 'function') r = await r(llamada)   // puede devolver una promesa, para soltarla desde la prueba
     if (!r) r = { status: 404, body: { detail: `Ruta no simulada: ${clave}` } }
     if (init.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
     if (r.demoraMs) await esperar(r.demoraMs, init.signal)
