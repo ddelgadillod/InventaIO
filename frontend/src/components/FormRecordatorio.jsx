@@ -27,7 +27,6 @@ export default function FormRecordatorio({ inicial = {}, onEnviado, onCerrar }) 
   const [error, setError] = useState(null)
   const [enviados, setEnviados] = useState(null)
   const cambiar = campo => e => setDatos(d => ({ ...d, [campo]: e.target.value }))
-  const destinoListo = datos.para === 'todos' || (datos.para === 'usuario' ? datos.id_usuario : datos.id_sucursal)
 
   const enviar = async e => {
     e.preventDefault()
@@ -48,6 +47,11 @@ export default function FormRecordatorio({ inicial = {}, onEnviado, onCerrar }) 
   }
 
   const activas = (personas.datos?.items ?? []).filter(u => u.activo && u.id !== user?.id)
+  // El destino cuenta cuando ya está en su lista: con los datos puestos desde una fila o una alerta, la lista todavía
+  // puede estar cargando, y la casilla obligatoria vacía frenaría el envío sin decir nada.
+  const destinoListo = datos.para === 'todos' || (datos.para === 'usuario'
+    ? activas.some(u => String(u.id) === String(datos.id_usuario))
+    : sucursales.some(s => String(s.id_sucursal) === String(datos.id_sucursal)))
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <form role="dialog" aria-label="Enviar recordatorio" onSubmit={enviar}
@@ -79,9 +83,10 @@ export default function FormRecordatorio({ inicial = {}, onEnviado, onCerrar }) 
               <div>
                 <label htmlFor="recordatorio-persona" className={ETIQUETA}>Persona</label>
                 <select id="recordatorio-persona" value={datos.id_usuario} onChange={cambiar('id_usuario')} required className={CAMPO}>
-                  <option value="" disabled>Elegir persona</option>
+                  <option value="" disabled>{personas.cargando ? 'Cargando personas…' : 'Elegir persona'}</option>
                   {activas.map(u => <option key={u.id} value={u.id}>{u.nombre} · {ROLES_NOMBRE[u.rol] ?? u.rol}</option>)}
                 </select>
+                {personas.error && <div className="mt-2"><MensajeError error={personas.error} onReintentar={personas.recargar} /></div>}
               </div>
             )}
             {datos.para === 'sucursal' && (

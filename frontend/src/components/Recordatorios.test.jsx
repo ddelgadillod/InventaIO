@@ -101,6 +101,30 @@ describe('FormRecordatorio (INV-39, H4b)', () => {
     expect(api.llamadas.find(l => l.metodo === 'POST').body).toMatchObject({ para: 'sucursal', id_sucursal: 2, enlace: null })
   })
 
+  it('con la persona puesta desde una fila, espera a que cargue la lista para dejar enviar', async () => {
+    let soltar
+    const lista = new Promise(resolve => { soltar = resolve })
+    simularApi({ 'GET /api/admin/usuarios': () => lista.then(() => ({ body: USUARIOS_API })) })
+    renderConUsuario(<FormRecordatorio inicial={{ para: 'usuario', id_usuario: '3', titulo: 'T', mensaje: 'M' }} onCerrar={() => {}} />,
+      USUARIOS.gerente)
+    expect(screen.getByRole('option', { name: 'Cargando personas…' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+    await act(async () => { soltar() })
+    await waitFor(() => expect(screen.getByLabelText('Persona')).toHaveValue('3'))
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled()
+  })
+
+  it('si la lista de personas no carga, lo dice y deja reintentar, sin dejar enviar', async () => {
+    simularApi({ 'GET /api/admin/usuarios': { status: 500, body: {} } })
+    renderConUsuario(<FormRecordatorio inicial={{ para: 'usuario', id_usuario: '3', titulo: 'T', mensaje: 'M' }} onCerrar={() => {}} />,
+      USUARIOS.gerente)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Error del servidor')
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled()
+    simularApi({ 'GET /api/admin/usuarios': { body: USUARIOS_API } })
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled())
+  })
+
   it('no deja enviar sin destino, título o mensaje', async () => {
     simularApi()
     renderConUsuario(<FormRecordatorio inicial={{ para: 'todos' }} onCerrar={() => {}} />, USUARIOS.gerente)
