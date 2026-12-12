@@ -19,6 +19,7 @@ from core.modelo_loader import ModeloLoader
 from prediccion.bodega import BodegaPostgres
 from prediccion.operacion import fecha_operacion
 from prediccion.router import router as prediccion_router
+from prediccion.router_calibracion import router as calibracion_router
 from prediccion.servicio import PronosticadorNivel1
 from transferencias.politicas import cargar_politicas
 from transferencias.router import router as transferencias_router
@@ -72,6 +73,7 @@ app = FastAPI(
 app.include_router(prediccion_router)
 app.include_router(transferencias_router)
 app.include_router(compras_router)
+app.include_router(calibracion_router)
 
 
 def _version(politicas) -> dict:

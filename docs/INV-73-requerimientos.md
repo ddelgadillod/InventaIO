@@ -108,9 +108,29 @@ Opciones: `--guardadas CARPETA` (archivos de predicciones guardadas) y `--simula
 
 ### 4.3 Guardado semanal
 
-- `python -m prediccion.lote_servido` escribe a la salida estándar un CSV comprimido con lo que sirve el motor hoy para todos los pares: fecha de los datos, fecha de operación, ventana, código y sucursal, rama, estrato, mediana, límite de negocio, objetivo y huella del modelo.
-- `scripts/guardar_predicciones.sh`, en la máquina de producción, lo corre dentro del pod del servicio y lo sube cifrado a `s3://<bucket de la bodega>/predicciones/<fecha>.csv.gz`.
-- `inventaio-predicciones.service` y su temporizador: los lunes a las 14:00, hora de Bogotá, dentro del horario de producción, con la corrida pendiente recuperada si la máquina estaba apagada.
+- `GET /api/predicciones/lote` (servicio de pronóstico, interno): un CSV comprimido con lo que sirve el motor hoy para todos
+  los pares, como la recomendación de transferencias. Lleva la fecha de guardado, la de los datos y la de operación, la
+  ventana, el código y la sucursal, la rama, el estrato, la mediana, el límite de negocio, el objetivo y la huella del
+  modelo. El Core API no expone esta ruta.
+- `scripts/guardar_predicciones.sh`, en la máquina de producción: pide el lote desde dentro del pod con un cliente mínimo y
+  lo sube cifrado a `s3://<bucket de la bodega>/predicciones/<fecha>.csv.gz`. El archivo temporal se borra al salir.
+- `inventaio-predicciones.service` y su temporizador, instalados por `despliegue/preparar_k3s.sh` solo en producción: los
+  lunes a las 14:00, hora de Bogotá, dentro del horario de producción. Si la máquina estaba apagada, corre al encender, y
+  el script espera a que el servicio de pronóstico esté listo.
+- La corrida mensual (`--guardadas CARPETA`) compara las guardadas cuya ventana terminó en el mes evaluado y ya tiene ventas.
+  Si las hay, el estado se decide con ellas y las reconstruidas quedan al lado, como referencia. Un lote nuevo en la carpeta
+  pide calcular otra vez, aunque los datos no cambien.
+
+**Cambio frente al primer diseño (12-dic):** el lote iba a salir de un comando corrido con `kubectl exec` dentro del pod.
+Ese segundo proceso cargaría otra vez los modelos y las series de todos los pares (1,4 GiB medidos) junto al proceso que
+sirve, en un pod con límite de 2 GiB en una máquina de 4 GiB. Por eso lo calcula el mismo proceso del servicio, como ya
+hace la recomendación de transferencias.
+
+| Medición en local (servicio recién arrancado) | Pico de memoria | Tiempo |
+| --- | --- | --- |
+| Arranque | 264 MiB | |
+| Recomendación de transferencias (lo que ya existe) | 1.380 MiB | 21 s |
+| Lote de las predicciones servidas, después | 1.607 MiB | 23,5 s |
 
 ### 4.4 Paso mensual en la máquina de tareas
 
@@ -187,6 +207,7 @@ cuando salga la versión.
 | --- | --- |
 | El cálculo de la tarjeta es pesado para el servicio (límite de 2 GiB en k3s) | Se mide en local; si pasa de 120 s, menos orígenes en los dos lados; corre en segundo plano y una sola vez por versión |
 | Ventanas solapadas: filas correlacionadas | La regla es la misma del preregistro, que ya se usó así; se reportan filas y orígenes |
+| El lote coincide con otra petición pesada (transferencias o compras) y el pod pasa de 2 GiB | El lote deja unos 400 MiB de margen solo; corre una vez por semana, a una hora fija. Dos recomendaciones a la vez ya tienen hoy el mismo riesgo |
 | El temporizador del guardado corre con la máquina apagada | Recupera la corrida pendiente al encender, dentro del horario |
 | Las predicciones guardadas son datos del negocio | Bucket privado y cifrado; nunca en el repositorio ni en los registros de Actions |
 | Sin ventas nuevas, la comparación de guardadas no se ve en este sprint | Se prueba con casos fijos y se anota en la ficha |

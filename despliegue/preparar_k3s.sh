@@ -137,9 +137,14 @@ if [[ $AMBIENTE == produccion ]]; then
     echo "== Chequeo de salud cada minuto"
     install -m 644 "$(dirname "$0")/systemd/inventaio-salud.service" /etc/systemd/system/
     install -m 644 "$(dirname "$0")/systemd/inventaio-salud.timer" /etc/systemd/system/
+    # INV-73: el lote de las predicciones servidas a S3 cada lunes, para medir la calibración con lo vendido
+    echo "== Guardado semanal de las predicciones servidas"
+    install -m 644 "$(dirname "$0")/systemd/inventaio-predicciones.service" /etc/systemd/system/
+    install -m 644 "$(dirname "$0")/systemd/inventaio-predicciones.timer" /etc/systemd/system/
     systemctl daemon-reload
     systemctl enable --now inventaio-copia-semanal.timer 2>/dev/null
     systemctl enable --now inventaio-salud.timer 2>/dev/null
+    systemctl enable --now inventaio-predicciones.timer 2>/dev/null
 fi
 
 echo "== Listo"
