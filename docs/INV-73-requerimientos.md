@@ -59,7 +59,7 @@ INV-69 (comentario del 4-dic en la ficha).
 | **Tarjeta** | La calcula el servicio de pronóstico con su bodega, con el mismo módulo que la corrida mensual, y la guarda en caché hasta que cambien los datos o el modelo | Usuario, 12-dic |
 | **Dónde se guardan las predicciones** | Archivos en S3, en `predicciones/` del bucket de la bodega, subidos por un temporizador semanal de la máquina de producción, dentro de su horario | Usuario, 12-dic |
 | **Ficha de Jira** | Se actualiza y pasa a «En curso» cuando el usuario apruebe este documento, con el Sprint 9 ya iniciado | Usuario, 12-dic |
-| **Orígenes del mes evaluado** | Cada día hábil cuya ventana de 15 días hábiles termina dentro del mes evaluado (unos 21 orígenes). Las ventanas se solapan: la cobertura se reporta con el número de filas y de orígenes, y la regla es la misma del preregistro. Si el primer cálculo en local tarda más de 120 s, se pasa a un origen cada 5 días hábiles, en los dos lados por igual, y se anota | Propuesta |
+| **Orígenes del mes evaluado** | Los días hábiles cuya ventana de 15 días hábiles termina dentro del mes evaluado, **uno cada 5**, contados hacia atrás desde el más reciente. La propuesta era tomarlos todos y pasar a uno cada 5 si el primer cálculo en local tardaba más de 120 s: tardó 194 s (medición en la sección 4.2) | Propuesta, aplicada con la medición del 12-dic |
 | **Fuente de los datos** | La bodega en PostgreSQL, con la misma lectura del servicio (`BodegaPostgres`): la del stack en local, la de cada ambiente para la tarjeta y la bodega de prueba de la corrida semanal en AWS. Así la tarjeta y MLflow dan la misma cifra con los mismos datos | Propuesta |
 | **Semáforo de la tarjeta** | Dentro: desvío de 0,03 o menos. En el límite: más de 0,03 y hasta 0,05. Fuera: más de 0,05. Insuficiente: menos de 200 filas | Propuesta |
 | **Quién ve la tarjeta** | El gerente. Las cifras son globales por rama, sin detalle por sucursal | Propuesta |
@@ -89,6 +89,22 @@ El resultado no lleva códigos de producto, nombres ni sucursales: solo ramas, e
 4. escribe `calibracion.json` con el resumen sin datos del negocio.
 
 Opciones: `--guardadas CARPETA` (archivos de predicciones guardadas) y `--simular-descalibracion FACTOR` (multiplica lo vendido para probar el aviso; el run queda marcado como simulado).
+
+#### Medición del 12-dic (septiembre de 2026, bodega local)
+
+| Rejilla | Orígenes | Lectura de la bodega | Cálculo | Memoria del proceso |
+| --- | --- | --- | --- | --- |
+| Todos los días hábiles | 30 | 25 s | 169 s | 1,4 GiB |
+| Uno cada 5 (la que queda) | 6 | 31 s | 35 s | 1,4 GiB |
+
+- La memoria la pone la lectura de las series de todos los pares, no el número de orígenes. Es la misma lectura que ya hace
+  la recomendación de transferencias.
+- Con uno cada 5, la rama perecedera y los estratos de la suave no perecedera quedan casi siempre con menos de 200 filas, es
+  decir, «insuficientes». No se compensa tomando todos los orígenes: las ventanas de días seguidos comparten 14 de sus 15 días,
+  así que las 200 filas serían en buena parte la misma observación repetida. Esas ramas se juzgan cuando un mes traiga más
+  filas (o en el holdout anual).
+- Con el comando: 55 s la corrida que calcula y registra, y 20 s la que encuentra la misma versión y responde «sin datos
+  nuevos» (lee los datos para calcular su huella).
 
 ### 4.3 Guardado semanal
 
