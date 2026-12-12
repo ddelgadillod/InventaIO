@@ -56,7 +56,7 @@ ESTRATOS = ("cabeza", "medio", "cola")
 ESTADOS = ("insuficiente", "dentro", "limite", "fuera")      # de menor a mayor gravedad
 EXPERIMENTO = "INV-73-calibracion-pronostico"
 ACCIONES = {
-    "intermitente": "reestimar el ajuste por estrato (los offsets de la calibración), sin tocar el modelo",
+    "intermitente": "reestimar el ajuste por estrato de la calibración, sin tocar el modelo",
     "suave_no_perecedero": "reestimar las razones del cuantil por estrato, sin tocar el modelo",
     "suave_perecedero": "reestimar las razones del cuantil por estrato, sin tocar el modelo",
 }

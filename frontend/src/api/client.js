@@ -370,6 +370,12 @@ export function getAlertasML({ tipo, urgencia, origen, categoria, sucursalId, pa
 
 // ── ML (INV-26 e INV-27) ───────────────────────────
 // Pronóstico por ids, como Release 1 (G2). INV-79: fechaInicio y fechaFin (AAAA-MM-DD), opcionales
+// INV-73: la calibración del pronóstico en el último mes con ventas (solo el gerente). La primera vez tras datos nuevos
+// responde estado_calculo=calculando: la tarjeta vuelve a consultar
+export function getCalibracion(op) {
+  return apiFetch('/ml/calibracion', op)
+}
+
 export function predecir({ idProducto, idSucursal, fechaInicio, fechaFin }, op) {
   return apiFetch('/ml/predict', {
     ...conTimeoutML(op),

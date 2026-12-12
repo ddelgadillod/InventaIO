@@ -1648,6 +1648,26 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/ml/calibracion:
+    get:
+      tags:
+      - Calibración
+      summary: Calibración del pronóstico en el último mes con ventas (solo gerente)
+      description: 'La cobertura del límite de negocio frente al objetivo de cada rama del modelo, por rama y por estrato
+        de volumen, con el semáforo de la regla: dentro (desvío de hasta 0,03), en el límite (hasta 0,05), fuera (más de 0,05)
+        o insuficiente (menos de 200 filas). La primera consulta tras datos o modelos nuevos responde estado_calculo=calculando
+        y el cálculo tarda alrededor de un minuto; después, listo. Errores: 401 token inválido; 403 sin token o rol distinto
+        de gerente; 503 ml_service o la bodega no disponibles; 504 ml_service no respondió a tiempo.'
+      operationId: calibracion_api_ml_calibracion_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalibracionRespuesta'
+      security:
+      - HTTPBearer: []
   /api/chat/message:
     post:
       tags:
@@ -2072,6 +2092,20 @@ paths:
               schema: {}
 components:
   schemas:
+    AccionCalibracion:
+      properties:
+        rama:
+          type: string
+          title: Rama
+        accion:
+          type: string
+          title: Accion
+          description: La acción registrada; nunca toca el modelo
+      type: object
+      required:
+      - rama
+      - accion
+      title: AccionCalibracion
     AlertaCompra:
       properties:
         producto_id:
@@ -2748,6 +2782,30 @@ components:
       - estado
       - unidad
       title: BalanceFila
+    CalibracionRespuesta:
+      properties:
+        estado_calculo:
+          type: string
+          enum:
+          - listo
+          - calculando
+          - error
+          title: Estado Calculo
+          description: 'calculando: el primer cálculo tras datos o modelos nuevos tarda alrededor de un minuto'
+        resultado:
+          anyOf:
+          - $ref: '#/components/schemas/ResultadoCalibracion'
+          - type: 'null'
+        detalle:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Detalle
+          description: Por qué falló el cálculo, si estado_calculo es error
+      type: object
+      required:
+      - estado_calculo
+      title: CalibracionRespuesta
     CantidadPorUnidad:
       properties:
         unidad:
@@ -3127,6 +3185,53 @@ components:
       required:
       - sucursal_por_rol
       title: FiltrosAplicados
+    GrupoCalibracion:
+      properties:
+        rama:
+          type: string
+          title: Rama
+          description: intermitente, suave_no_perecedero o suave_perecedero
+        estrato:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Estrato
+          description: cabeza, medio o cola; vacío en la fila de la rama completa
+        filas:
+          type: integer
+          title: Filas
+          description: Pares por origen evaluados en el grupo
+        cobertura:
+          type: number
+          title: Cobertura
+          description: Fracción de filas en las que lo vendido quedó en o bajo el límite de negocio
+        objetivo:
+          type: number
+          title: Objetivo
+          description: Cobertura que busca la rama según sus costos
+        desvio:
+          type: number
+          title: Desvio
+          description: Cobertura menos objetivo
+        estado:
+          type: string
+          enum:
+          - insuficiente
+          - dentro
+          - limite
+          - fuera
+          title: Estado
+          description: dentro (desvío de hasta 0,03), limite (hasta 0,05), fuera (más de 0,05) o insuficiente (menos de 200
+            filas)
+      type: object
+      required:
+      - rama
+      - filas
+      - cobertura
+      - objetivo
+      - desvio
+      - estado
+      title: GrupoCalibracion
     HTTPValidationError:
       properties:
         detail:
@@ -3691,6 +3796,29 @@ components:
       - creada_en
       - leida
       title: NotificacionVista
+    OrigenesCalibracion:
+      properties:
+        n:
+          type: integer
+          title: N
+          description: Orígenes evaluados en el mes (uno cada 5 días hábiles)
+        desde:
+          type: string
+          title: Desde
+        hasta:
+          type: string
+          title: Hasta
+        horizonte:
+          type: integer
+          title: Horizonte
+          description: Días hábiles de la ventana de cada origen
+      type: object
+      required:
+      - n
+      - desde
+      - hasta
+      - horizonte
+      title: OrigenesCalibracion
     PasswordChangeRequest:
       properties:
         current_password:
@@ -4563,6 +4691,62 @@ components:
       required:
       - refresh_token
       title: RefreshRequest
+    ResultadoCalibracion:
+      properties:
+        mes_evaluado:
+          type: string
+          title: Mes Evaluado
+          description: 'AAAA-MM: el último mes con las ventas completas'
+        fecha_datos:
+          type: string
+          title: Fecha Datos
+          description: Fecha del último dato de ventas
+        origenes:
+          $ref: '#/components/schemas/OrigenesCalibracion'
+        fuente:
+          type: string
+          enum:
+          - reconstruidas
+          - guardadas
+          title: Fuente
+        estado:
+          type: string
+          enum:
+          - insuficiente
+          - dentro
+          - limite
+          - fuera
+          title: Estado
+          description: El más grave de los grupos
+        fuera:
+          type: integer
+          title: Fuera
+          description: Grupos fuera de tolerancia
+        acciones:
+          items:
+            $ref: '#/components/schemas/AccionCalibracion'
+          type: array
+          title: Acciones
+        grupos:
+          items:
+            $ref: '#/components/schemas/GrupoCalibracion'
+          type: array
+          title: Grupos
+        calculado_en:
+          type: string
+          title: Calculado En
+      type: object
+      required:
+      - mes_evaluado
+      - fecha_datos
+      - origenes
+      - fuente
+      - estado
+      - fuera
+      - acciones
+      - grupos
+      - calculado_en
+      title: ResultadoCalibracion
     ResumenCompras:
       properties:
         productos:
