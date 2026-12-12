@@ -153,11 +153,13 @@ La alarma `calibracion` avisa al tema de avisos cuando hay uno o más fuera. `--
 
 | Recurso | Cambio |
 | --- | --- |
-| Rol de la máquina de producción (`infra/modulos/ambiente/maquina.tf`) | Escribir en `predicciones/*` del bucket de la bodega, solo en producción |
-| Rol de la máquina de tareas (`infra/produccion/tareas.tf`) | Listar y leer `predicciones/*` del bucket de la bodega |
-| Alarma `calibracion` (`infra/produccion/tareas.tf`) | Métrica de ramas y estratos fuera de tolerancia, umbral 1, al tema de avisos |
+| Salida `rol_maquina` del módulo del ambiente (`infra/modulos/ambiente/salidas.tf`) | Nueva; no cambia ningún recurso de staging ni de producción |
+| Política `inventaio-produccion-predicciones` (`infra/produccion/tareas.tf`) | Nueva, sobre el rol de la máquina de producción: escribir en `predicciones/*` del bucket de la bodega. Va aparte del módulo para no tocar el rol de staging |
+| Política de la máquina de tareas (`infra/produccion/tareas.tf`) | Listar y leer `predicciones/*` del bucket de la bodega |
+| Alarma `inventaio-produccion-calibracion` (`infra/produccion/tareas.tf`) | Métrica `CalibracionGruposFuera` (espacio `InventAIo/Tareas`), umbral 1, al tema de avisos. Los días sin dato mantienen el estado (`ignore`): avisa al salirse y al volver, no cada semana |
 
-No se crean máquinas, bases ni buckets.
+No se crean máquinas, bases ni buckets. En la corrida (`scripts/tareas/corrida.sh`), la bodega de prueba queda viva hasta
+la calibración, y MLflow se arranca una sola vez para el reentrenamiento y la calibración.
 
 ## 6. Criterios de aceptación
 
