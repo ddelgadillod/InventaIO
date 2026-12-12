@@ -154,6 +154,21 @@ resource "aws_iam_role_policy" "tareas" {
         Resource = local.tareas_huella
       },
       {
+        # INV-73: los lotes de las predicciones servidas que guarda la máquina de producción cada lunes, para la
+        # calibración. Solo lectura y solo ese prefijo
+        Sid      = "PrediccionesGuardadas"
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "arn:aws:s3:::${var.bucket_volcados}/predicciones/*"
+      },
+      {
+        Sid       = "ListarPredicciones"
+        Effect    = "Allow"
+        Action    = "s3:ListBucket"
+        Resource  = "arn:aws:s3:::${var.bucket_volcados}"
+        Condition = { StringLike = { "s3:prefix" = ["predicciones/*"] } }
+      },
+      {
         # El tag desplegado en producción: la máquina corre el código de esa misma versión
         Sid      = "VersionDeProduccion"
         Effect   = "Allow"
@@ -297,4 +312,42 @@ resource "aws_cloudwatch_metric_alarm" "deriva" {
   treat_missing_data  = "notBreaching"
   alarm_actions       = [module.ambiente.tema_avisos]
   ok_actions          = [module.ambiente.tema_avisos]
+}
+
+# ── La alarma de la calibración (INV-73) ────────────
+# La corrida publica cuántas ramas y estratos (con 200 filas o más) están a más de 0,05 del objetivo de negocio
+# (ml_service/prediccion/calibracion.py). Se calcula una vez por mes de datos y cada semana se publica el último
+# resultado. Los días sin dato mantienen el estado: avisa al salirse y otra vez al volver, no cada semana
+resource "aws_cloudwatch_metric_alarm" "calibracion" {
+  alarm_name          = "inventaio-produccion-calibracion"
+  alarm_description   = "InventAI/o produccion: el pronostico se salio de la calibracion (una rama o un estrato a mas de 0,05 del objetivo). La accion registrada esta en calibracion.json de la corrida: reestimar el ajuste o las razones, sin tocar el modelo"
+  namespace           = "InventAIo/Tareas"
+  metric_name         = "CalibracionGruposFuera"
+  statistic           = "Maximum"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = 1
+  period              = 86400
+  evaluation_periods  = 1
+  treat_missing_data  = "ignore"
+  alarm_actions       = [module.ambiente.tema_avisos]
+  ok_actions          = [module.ambiente.tema_avisos]
+}
+
+# ── Los lotes de predicciones (INV-73) ──────────────
+# La máquina de producción sube cada lunes el lote de lo que sirve el pronóstico (scripts/guardar_predicciones.sh) a
+# predicciones/ del bucket de la bodega. Va aparte del rol del módulo para no tocar el de staging, que no guarda lotes
+resource "aws_iam_role_policy" "predicciones" {
+  name = "inventaio-produccion-predicciones"
+  role = module.ambiente.rol_maquina
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "GuardarPredicciones"
+        Effect   = "Allow"
+        Action   = "s3:PutObject"
+        Resource = "arn:aws:s3:::${var.bucket_volcados}/predicciones/*"
+      },
+    ]
+  })
 }

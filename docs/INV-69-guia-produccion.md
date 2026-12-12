@@ -171,6 +171,7 @@ Es la parte de MLOps de la propuesta de la Actividad 15 del Taller 3. Se sumó a
 | 3. ETL | Corre la cadena completa de `etl_real` | Sus 15 archivos son iguales a la referencia (`scripts/tareas/referencia/`) |
 | 4. Bodega de prueba | Carga el resultado en un PostgreSQL temporal de la máquina | Su huella coincide con la de producción. No se compara H6, que suma las filas con sus claves internas |
 | 5. Reentrenamiento | `reentrenar_nivel1.py` con la regla vigente, con MLflow en la máquina (artefactos en S3) | Termina. Si un candidato pasa la regla, queda en `candidatos/<fecha>/` y una persona abre el PR |
+| 5b. Calibración (INV-73) | La cobertura del pronóstico por rama y estrato en el último mes con ventas (`python -m prediccion.calibracion`, código de producción), contra la bodega de prueba y con los lotes de `predicciones/`. Solo calcula cuando cambian los datos, el modelo o los lotes | Publica en CloudWatch los grupos fuera de ±0,05; la alarma `inventaio-produccion-calibracion` avisa con uno o más. La acción registrada está en `calibracion.json` |
 | 6. Deriva | PSI de 5 variables entre las últimas 8 semanas y las 52 anteriores | Publica en CloudWatch; la alarma avisa por encima de 0,25 |
 | 7. Resumen | `resultados/<fecha>/` y un correo con los estados | — |
 
@@ -194,6 +195,15 @@ Es la parte de MLOps de la propuesta de la Actividad 15 del Taller 3. Se sumó a
    bash /opt/inventaio/repo/scripts/tareas/corrida.sh --simular-deriva 1.6 --sin-reentrenar
    rm /opt/inventaio/tareas/no-apagar && sudo systemctl poweroff
    ```
+
+5. **La alarma de la calibración** (INV-73): igual que la de deriva, con lo vendido multiplicado por 3 para que el pronóstico quede corto. Debe llegar el correo de `inventaio-produccion-calibracion`. La corrida siguiente publica el resultado real.
+   ```bash
+   sudo -iu ec2-user
+   touch /opt/inventaio/tareas/no-apagar
+   bash /opt/inventaio/repo/scripts/tareas/corrida.sh --simular-descalibracion 3 --sin-reentrenar
+   rm /opt/inventaio/tareas/no-apagar && sudo systemctl poweroff
+   ```
+   La alarma no repite el aviso cada semana: los días sin dato mantienen su estado. Si el mes evaluado sale fuera de tolerancia con los datos reales, queda en alarma hasta que una corrida publique cero grupos fuera.
 
 **El validador de la entrada** (`scripts/tareas/validar_entrada.py`, una Lambda: `infra/produccion/validador.tf`) revisa los cuatro archivos el día que se suben, sin esperar al lunes.
 - **Cuándo corre:** lo dispara cada archivo que llega a `entrada/`. Valida una sola vez, cuando ya están los cuatro y el evento es del último que llegó.
