@@ -82,13 +82,16 @@ def banderas_regresion(fechas: pd.DatetimeIndex, marcas: pd.DataFrame) -> pd.Dat
     festivos = np.array(sorted(marcas.index[marcas["es_festivo"].fillna(False).astype(bool)]), dtype="datetime64[ns]")
     cal = marcas.reindex(fechas)
     f = fechas.to_numpy(dtype="datetime64[ns]")
-    j = np.searchsorted(festivos, f, side="left")
-    al_proximo = np.where(j < len(festivos), (festivos[np.minimum(j, len(festivos) - 1)] - f) / np.timedelta64(1, "D"), np.nan)
-    desde_ultimo = np.where(j > 0, (f - festivos[np.maximum(j - 1, 0)]) / np.timedelta64(1, "D"), np.nan)
+    if len(festivos):
+        j = np.searchsorted(festivos, f, side="left")
+        al_proximo = np.where(j < len(festivos), (festivos[np.minimum(j, len(festivos) - 1)] - f) / np.timedelta64(1, "D"), np.nan)
+        desde_ultimo = np.where(j > 0, (f - festivos[np.maximum(j - 1, 0)]) / np.timedelta64(1, "D"), np.nan)
+    else:
+        al_proximo = desde_ultimo = np.full(len(f), np.nan)
     dia, mes = fechas.day, fechas.month
     ordinario = np.isin(mes, MESES_ORDINARIOS)
     df = pd.DataFrame({
-        "dia_semana": fechas.isoweekday.astype(str),
+        "dia_semana": (fechas.day_of_week + 1).astype(str),
         "es_festivo": cal["es_festivo"].fillna(False).astype(int).to_numpy(),
         "es_vispera": (al_proximo == 1).astype(int),
         "es_resaca": (desde_ultimo == 1).astype(int),
