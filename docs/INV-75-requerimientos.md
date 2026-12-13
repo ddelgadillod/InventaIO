@@ -6,6 +6,7 @@
 | Depende de | INV-63 (holdout 2026 y exploración preregistrada, con su código) e INV-62 (receta del reentrenamiento programado) |
 | Rama | `feature/INV-75-quincenas-primas`, desde `develop` (`83db033`) |
 | Protocolo | `notebooks/preregistro_dias_de_pago_2026.json`, registrado antes de estimar o entrenar nada |
+| Resultado | No se adopta ningún candidato (13-dic): sección 9 |
 
 Revisión del 13 de diciembre de 2026 contra `develop`, la bodega local (ventas hasta el 30-sep-2026) y la evidencia de INV-63.
 Las decisiones del usuario salen del formulario de ese día; las marcadas como «propuesta» son técnicas y quedan a su aprobación
@@ -150,3 +151,76 @@ la ficha cierra con la decisión registrada. La inconsistencia de la quincena qu
 | El modelo ya aprende parte del efecto con las ventas recientes de la ventana anterior, así que la mejora puede ser pequeña | Es un resultado válido y queda documentado, como en la decisión 45 |
 | Reconstruir la matriz tarda más de lo previsto | Es el mismo código de INV-63; si se pasa del martes, se corre la búsqueda solo con A |
 | Un paquete con el factor nuevo y el servicio con los parámetros viejos (o al revés) rompen la paridad | Los parámetros viajan dentro del paquete y el servicio lee los del paquete que sirve |
+
+## 9. Resultado (13-dic-2026)
+
+Se corrió el 13 de diciembre, antes del límite del 16, con el protocolo preregistrado y su desviación 1 (la bodega de evaluación).
+Todo queda en MLflow, experimento `EDA-fix-nivel1-20-dias-de-pago-2026`: los runs `preregistro_dias_de_pago_v1`, `tramos` y
+`busqueda`. **Veredicto: no se adopta ningún candidato.** La receta vigente se queda como está y, como dice el protocolo, la
+confirmación no se corrió: los 9 orígenes de mayo a septiembre no se tocaron.
+
+### 9.1 Tramos del mes (candidato A)
+
+Regresión conjunta sobre los días hábiles de 2022 a 2024, solo en meses ordinarios.
+
+| Tramo | Factor | Intervalo del 95 % | ¿Entra al factor? |
+| --- | --- | --- | --- |
+| Primera semana (días 1 a 7) | 1,354 | 1,307 a 1,403 | Sí |
+| Día 8 | 1,188 | 1,094 a 1,290 | Sí |
+| Quincena (días 15 a 17) | 0,927 | 0,882 a 0,974 | Sí |
+| Fin de mes (día 28 o más) | 0,981 | 0,936 a 1,028 | No, el intervalo cruza 1 |
+
+El efecto de la primera semana del mes es claro en la venta del negocio, como mostró la revisión del 13-dic.
+
+### 9.2 Búsqueda (orígenes de julio de 2025 al 3 de mayo de 2026)
+
+Mejora frente a la receta vigente reentrenada con los mismos datos (positiva = mejor), con su intervalo del 95 % por bootstrap de
+productos. La cobertura de la receta vigente fue 0,893 y su WAPE, 41,7 %.
+
+| Candidato | Costo | WAPE | Cobertura | Julio a dic. 2025 | Ene. y feb. 2026 | Mar. a may. 2026 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A, tramos corregidos | −0,74 % [−1,36; −0,06] | −1,14 % [−2,24; −0,39] | 0,899 | −1,24 % | +2,38 % | −2,12 % [−2,81; −1,45] |
+| B, variables de días de pago | −0,32 % [−1,14; +0,43] | −0,55 % [−1,33; −0,04] | 0,896 | −0,07 % | +1,75 % | −2,66 % [−3,99; −1,22] |
+
+| Condición de la regla | A | B |
+| --- | --- | --- |
+| Mejora el costo con intervalo por encima de 0 | No (empeora con intervalo bajo 0) | No (el intervalo cruza 0) |
+| No empeora el WAPE | No | No (empeora poco, pero con intervalo bajo 0) |
+| Cobertura a 0,05 o menos de 0,893 | Sí | Sí |
+| No lo contradice el último periodo | No | No |
+
+Por mes del origen, A mejora el costo en 4 de 11 meses y B en 5. Los dos ganan en enero de 2026 (+3,5 % y +3,7 %) y pierden en marzo
+y mayo.
+
+### 9.3 Lectura
+
+- **Corregir los tramos empeora el pronóstico** aunque el efecto en la venta del negocio es real. El factor de calendario mide la venta
+  total del negocio en valor; la rama intermitente pronostica unidades por producto y sucursal, que casi nunca siguen ese perfil, y
+  el modelo ya toma el nivel reciente de cada par con sus ventas de las últimas semanas.
+- **Las variables de B no aportan:** el costo queda igual dentro del intervalo y el WAPE empeora un poco.
+- **La única ganancia es de enero y febrero**, como en la exploración de INV-63, donde la ganancia se concentró de noviembre a
+  febrero. Es la temporada, que es el alcance de INV-81, no los días de pago.
+- **La inconsistencia de la quincena** (estimada con los días 15 a 17 y aplicada al 15 y al último del mes) se corrigió dentro de A y
+  no mejoró nada; no hace falta revisarla en INV-81 salvo que cambie cómo se arma el factor.
+
+### 9.4 Hallazgos de la corrida
+
+- La matriz de la exploración ya traía la fracción de la ventana en el periodo de prima (`frac_prima`). Se calcula igual que la de B
+  (diferencia 0); la etapa `variables` lo comprueba y conserva una sola columna.
+- En 2022 el negocio abría todos los días, así que una ventana de 15 días hábiles podía caer entera entre dos días de pago (por
+  ejemplo, del 16 al 30 de marzo). Es correcto que esas ventanas tengan cero días de pago.
+
+### 9.5 Qué queda en el código
+
+- `ml_service/prediccion/features.py` conserva el rango de días y la lista de meses en los eventos de calendario. Con los
+  parámetros actuales el factor es idéntico (lo prueba `test_features.py`), y hace falta para reproducir el candidato A.
+- `notebooks/dias_de_pago.py`, `notebooks/20_dias_de_pago.py` y sus pruebas quedan para repetir la evaluación con más datos.
+- No cambian la receta del reentrenamiento, los parámetros, el paquete ni producción.
+
+### 9.6 Criterios de aceptación
+
+| Criterio | Resultado |
+| --- | --- |
+| 1, variables de quincena y prima sin fuga | Se cumple: las tres variables de B, con pruebas de fuga |
+| 2, evaluación preregistrada | Se cumple: el protocolo quedó en git (858ff6a) y en MLflow antes de estimar o entrenar |
+| 3, se adopta solo con intervalo por encima de 0 y sin contradicción del último periodo | Se cumple: ningún candidato mejora, así que no se adopta |
