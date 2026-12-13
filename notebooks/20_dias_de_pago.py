@@ -175,10 +175,17 @@ def etapa_variables(args, salida):
         filas.append({"fecha_origen": origen, COL_FACTOR_A: factor_calendario(calendario, origen, params_a),
                       "factor_vigente_recalculado": vigente, **dp.variables_b(pago, dias)})
     por_origen = pd.DataFrame(filas)
+    # la matriz de la exploración ya trae frac_prima (MARCAS_VENTANA de exploracion_2026): debe coincidir con la de B
+    repetidas = [c for c in dp.FEATURES_B if c in m.columns]
+    m = m.rename(columns={c: f"{c}_exploracion" for c in repetidas})
     m = m.merge(por_origen, on="fecha_origen", how="left", validate="many_to_one")
+    for c in repetidas:
+        d = float(np.nanmax(np.abs(m[c] - m[f"{c}_exploracion"])))
+        assert d < 1e-9, f"{c} de B no coincide con la de la exploración: {d}"
+        print(f"{c}: igual a la de la exploración (máx |dif| {d:.1e})")
     dif = float(np.nanmax(np.abs(m["factor_vigente_recalculado"] - m["factor_calendario_ventana"])))
     assert dif < 1e-9, f"el factor vigente recalculado no coincide con el de la matriz: {dif}"
-    m = m.drop(columns="factor_vigente_recalculado")
+    m = m.drop(columns=["factor_vigente_recalculado", *[f"{c}_exploracion" for c in repetidas]])
     m.to_parquet(salida / "matriz.parquet", index=False)
     print(f"{len(por_origen)} orígenes; factor vigente recalculado = matriz (máx |dif| {dif:.1e})")
     print(por_origen[[COL_FACTOR_A, *dp.FEATURES_B]].describe().round(3).to_string())
