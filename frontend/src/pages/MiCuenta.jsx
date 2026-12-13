@@ -4,6 +4,7 @@
  * sucursal los cambia el gerente: aquí solo se ven. El nombre se guarda con PATCH /api/auth/me; la página de inicio,
  * en este navegador (utils/preferencias.js).
  * INV-37: «Historial de Vera», el aviso de privacidad y la decisión de guardar o no las conversaciones.
+ * INV-71: «Notificaciones en este dispositivo» (components/NotificacionesDispositivo.jsx).
  */
 import { useState } from 'react'
 import { KeyRound } from 'lucide-react'
@@ -13,6 +14,7 @@ import CambiarPassword from '../components/CambiarPassword'
 import EstadoConsulta from '../components/EstadoConsulta'
 import { TextoAviso } from '../components/chat/AvisoHistorial'
 import MensajeError from '../components/MensajeError'
+import NotificacionesDispositivo from '../components/NotificacionesDispositivo'
 import useConexion from '../hooks/useConexion'
 import { useConsulta } from '../hooks/useConsulta'
 import { iniciosPosibles, inicioDelRol } from '../rutas'
@@ -203,6 +205,10 @@ export default function MiCuenta() {
           </select>
         </div>
         {avisoInicio && <p role="status" className="text-sm text-slate-600">{avisoInicio}</p>}
+      </Seccion>
+
+      <Seccion titulo="Notificaciones en este dispositivo">
+        <NotificacionesDispositivo rol={user?.rol} enLinea={enLinea} />
       </Seccion>
 
       <HistorialVera enLinea={enLinea} />

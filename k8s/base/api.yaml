@@ -53,6 +53,13 @@ spec:
                 secretKeyRef:
                   name: inventaio-secretos
                   key: JWT_SECRET_KEY
+            # INV-71: la clave privada de las notificaciones push. Opcional: sin ella no hay push y el resto sigue
+            - name: VAPID_CLAVE_PRIVADA
+              valueFrom:
+                secretKeyRef:
+                  name: inventaio-secretos
+                  key: VAPID_CLAVE_PRIVADA
+                  optional: true
           resources:
             requests:
               cpu: 100m
