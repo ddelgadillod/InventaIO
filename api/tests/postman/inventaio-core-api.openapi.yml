@@ -1773,6 +1773,135 @@ paths:
           description: El agente o el modelo no están listos
       security:
       - HTTPBearer: []
+  /api/chat/consentimiento:
+    get:
+      tags:
+      - Historial de Vera
+      summary: La decisión del usuario sobre guardar sus conversaciones y el aviso de privacidad vigente
+      operationId: ver_consentimiento_api_chat_consentimiento_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoConsentimiento'
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - Historial de Vera
+      summary: 'Registrar la decisión: guardar o no guardar mis conversaciones'
+      description: Cada decisión se agrega con la versión del aviso vigente. Pasar a «No guardar» borra todas las conversaciones
+        guardadas del usuario.
+      operationId: cambiar_consentimiento_api_chat_consentimiento_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambioConsentimiento'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoConsentimiento'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/chat/conversaciones:
+    get:
+      tags:
+      - Historial de Vera
+      summary: Mis conversaciones guardadas, de la más reciente a la más antigua
+      operationId: listar_api_chat_conversaciones_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaConversaciones'
+      security:
+      - HTTPBearer: []
+    delete:
+      tags:
+      - Historial de Vera
+      summary: Borrar todas mis conversaciones
+      operationId: borrar_todas_api_chat_conversaciones_delete
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Borradas'
+      security:
+      - HTTPBearer: []
+  /api/chat/conversaciones/{id_conversacion}:
+    get:
+      tags:
+      - Historial de Vera
+      summary: Una conversación mía con sus mensajes vigentes
+      operationId: ver_api_chat_conversaciones__id_conversacion__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id_conversacion
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id Conversacion
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversacionCompleta'
+        '404':
+          description: La conversación no existe
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - Historial de Vera
+      summary: Borrar una conversación mía
+      operationId: borrar_api_chat_conversaciones__id_conversacion__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: id_conversacion
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Id Conversacion
+      responses:
+        '204':
+          description: Successful Response
+        '404':
+          description: La conversación no existe
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/admin/usuarios:
     get:
       tags:
@@ -2654,6 +2783,23 @@ components:
       required:
       - items
       title: AuditoriaList
+    Aviso:
+      properties:
+        version:
+          type: string
+          title: Version
+          description: La versión vigente del aviso de privacidad; cada decisión guarda la suya
+        retencion_dias:
+          type: integer
+          title: Retencion Dias
+        responsable:
+          $ref: '#/components/schemas/Responsable'
+      type: object
+      required:
+      - version
+      - retencion_dias
+      - responsable
+      title: Aviso
     BalanceFila:
       properties:
         producto_id:
@@ -2782,6 +2928,15 @@ components:
       - estado
       - unidad
       title: BalanceFila
+    Borradas:
+      properties:
+        borradas:
+          type: integer
+          title: Borradas
+      type: object
+      required:
+      - borradas
+      title: Borradas
     CalibracionRespuesta:
       properties:
         estado_calculo:
@@ -2806,6 +2961,17 @@ components:
       required:
       - estado_calculo
       title: CalibracionRespuesta
+    CambioConsentimiento:
+      properties:
+        aceptado:
+          type: boolean
+          title: Aceptado
+          description: 'true: guardar mis conversaciones; false: no guardar (borra lo guardado)'
+      additionalProperties: false
+      type: object
+      required:
+      - aceptado
+      title: CambioConsentimiento
     CantidadPorUnidad:
       properties:
         unidad:
@@ -2917,6 +3083,36 @@ components:
       - cantidad_actual
       - cantidad_anterior
       title: ComparativaPeriodo
+    ConversacionCompleta:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        titulo:
+          type: string
+          title: Titulo
+        creada_en:
+          type: string
+          format: date-time
+          title: Creada En
+        actualizada_en:
+          type: string
+          format: date-time
+          title: Actualizada En
+        mensajes:
+          items:
+            $ref: '#/components/schemas/MensajeGuardado'
+          type: array
+          title: Mensajes
+      type: object
+      required:
+      - id
+      - titulo
+      - creada_en
+      - actualizada_en
+      - mensajes
+      title: ConversacionCompleta
     CubrirConTraslado:
       properties:
         producto_id:
@@ -2977,6 +3173,24 @@ components:
       - urgencia
       - dias_hasta_agotarse
       title: CubrirConTraslado
+    Decision:
+      properties:
+        aceptado:
+          type: boolean
+          title: Aceptado
+        version_aviso:
+          type: string
+          title: Version Aviso
+        registrado_en:
+          type: string
+          format: date-time
+          title: Registrado En
+      type: object
+      required:
+      - aceptado
+      - version_aviso
+      - registrado_en
+      title: Decision
     DetalleCompra:
       properties:
         sucursal:
@@ -3056,6 +3270,19 @@ components:
       - fecha_inicio
       - fecha_fin
       title: DistribucionCategorias
+    EstadoConsentimiento:
+      properties:
+        decision:
+          anyOf:
+          - $ref: '#/components/schemas/Decision'
+          - type: 'null'
+          description: La decisión vigente; vacía si el usuario nunca decidió
+        aviso:
+          $ref: '#/components/schemas/Aviso'
+      type: object
+      required:
+      - aviso
+      title: EstadoConsentimiento
     EventoAuditoria:
       properties:
         id:
@@ -3649,6 +3876,17 @@ components:
       - necesidad
       - motivo
       title: LineaCompra
+    ListaConversaciones:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ResumenConversacion'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: ListaConversaciones
     LoginRequest:
       properties:
         email:
@@ -3737,6 +3975,35 @@ components:
       - rol
       - texto
       title: MensajeChat
+    MensajeGuardado:
+      properties:
+        rol:
+          type: string
+          title: Rol
+        texto:
+          type: string
+          title: Texto
+        bloques:
+          items:
+            additionalProperties: true
+            type: object
+          type: array
+          title: Bloques
+          description: Las tablas, tarjetas y gráficas de la respuesta
+        respaldo:
+          type: boolean
+          title: Respaldo
+          default: false
+        creado_en:
+          type: string
+          format: date-time
+          title: Creado En
+      type: object
+      required:
+      - rol
+      - texto
+      - creado_en
+      title: MensajeGuardado
     MessageResponse:
       properties:
         message:
@@ -3864,6 +4131,12 @@ components:
           type: array
           minItems: 1
           title: Mensajes
+        conversacion_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Conversacion Id
       type: object
       required:
       - mensajes
@@ -4691,6 +4964,22 @@ components:
       required:
       - refresh_token
       title: RefreshRequest
+    Responsable:
+      properties:
+        nombre:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Nombre
+          description: 'Vacío si el ambiente no lo tiene configurado: el aviso dice «pendiente»'
+        correo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Correo
+          description: El canal para consultar, corregir o suprimir los datos
+      type: object
+      title: Responsable
     ResultadoCalibracion:
       properties:
         mes_evaluado:
@@ -4747,6 +5036,24 @@ components:
       - grupos
       - calculado_en
       title: ResultadoCalibracion
+    ResultadoConsentimiento:
+      properties:
+        decision:
+          anyOf:
+          - $ref: '#/components/schemas/Decision'
+          - type: 'null'
+          description: La decisión vigente; vacía si el usuario nunca decidió
+        aviso:
+          $ref: '#/components/schemas/Aviso'
+        conversaciones_borradas:
+          type: integer
+          title: Conversaciones Borradas
+          description: Las que se borraron al pasar a «No guardar»
+          default: 0
+      type: object
+      required:
+      - aviso
+      title: ResultadoConsentimiento
     ResumenCompras:
       properties:
         productos:
@@ -4794,6 +5101,35 @@ components:
       - cubiertos_por_bodega
       - alertas
       title: ResumenCompras
+    ResumenConversacion:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        titulo:
+          type: string
+          title: Titulo
+        creada_en:
+          type: string
+          format: date-time
+          title: Creada En
+        actualizada_en:
+          type: string
+          format: date-time
+          title: Actualizada En
+        mensajes:
+          type: integer
+          title: Mensajes
+          description: Mensajes vigentes (de los últimos 90 días)
+      type: object
+      required:
+      - id
+      - titulo
+      - creada_en
+      - actualizada_en
+      - mensajes
+      title: ResumenConversacion
     ResumenTransferencias:
       properties:
         productos:

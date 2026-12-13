@@ -4,6 +4,7 @@ La petición tiene el mismo formato que la del agente (contrato v1, §4.3 de
 docs/INV-30-requerimientos.md): el Core API solo valida y no recorta (X2).
 """
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -18,6 +19,9 @@ class MensajeChat(BaseModel):
 class PeticionChat(BaseModel):
     """El historial de la conversación; el último mensaje es la pregunta del usuario (X1)."""
     mensajes: list[MensajeChat] = Field(min_length=1)
+    # INV-37: la conversación guardada que se continúa. Si el usuario no guarda sus conversaciones, o la conversación
+    # no es suya, se ignora. No llega al agente
+    conversacion_id: UUID | None = None
 
     model_config = {"json_schema_extra": {"example": {"mensajes": [
         {"rol": "usuario", "texto": "¿Qué productos están críticos en GLORIETA?"},

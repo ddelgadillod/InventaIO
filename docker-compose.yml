@@ -52,6 +52,9 @@ services:
         # INV-36: el agente es interno (nunca se publica el 8002). Sin depends_on (X13): un chat
         # caído no impide que arranque la API; /api/chat/health lo informa
         NLP_AGENT_URL: http://nlp-agent:8002
+        # INV-37: el responsable del aviso de privacidad del historial de Vera; los valores van en .env, nunca aquí
+        RESPONSABLE_NOMBRE: ${RESPONSABLE_NOMBRE:-}
+        RESPONSABLE_CORREO: ${RESPONSABLE_CORREO:-}
       depends_on:
         postgres:
           condition: service_healthy

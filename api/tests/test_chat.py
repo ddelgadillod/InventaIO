@@ -23,6 +23,7 @@ from chat.concurrencia import Limitador
 from core.config import get_settings
 from core.security import create_access_token, create_refresh_token
 from tests.conftest import usuario
+from tests.historial_memoria import HistorialMemoria
 
 RAIZ = Path(__file__).resolve().parents[2]
 PREGUNTA = {"mensajes": [{"rol": "usuario", "texto": "¿Qué productos están críticos en GLORIETA?"}]}
@@ -116,14 +117,16 @@ def token(id_: int, minutos: float = 30) -> dict:
 @pytest.fixture()
 def chat(monkeypatch):
     from core.database import get_db
+    from historial.repositorio import get_historial
     from main import app
 
     agente = AgenteFalso()
-    estado = {"limitador": Limitador(1, 10)}
+    estado = {"limitador": Limitador(1, 10), "historial": HistorialMemoria()}
     cliente = ClienteAgente("http://nlp-agent-falso:8002", espera_inicio=0.5, transport=httpx.MockTransport(agente))
     monkeypatch.setattr(chat_router, "get_cliente_agente", lambda: cliente)
     monkeypatch.setattr(chat_router, "get_limitador", lambda: estado["limitador"])
     app.dependency_overrides[get_db] = lambda: SesionFalsa(USUARIOS)
+    app.dependency_overrides[get_historial] = lambda: estado["historial"]     # INV-37: sin Postgres
     with TestClient(app) as http:
         yield type("Chat", (), {"http": http, "agente": agente, "estado": estado, "app": app})
     app.dependency_overrides.clear()
@@ -358,3 +361,112 @@ def test_desconexion_del_cliente_cierra_el_agente_y_libera_el_cupo(chat, monkeyp
     finally:
         servidor.should_exit = True
         hilo.join(timeout=5)
+
+
+# ── INV-37: el historial de conversaciones ──
+
+def aceptar(chat, id_usuario: int):
+    chat.estado["historial"].registrar_consentimiento(id_usuario, True, "2026-12-12")
+
+
+def test_sin_consentimiento_no_se_guarda_nada(chat, caplog):
+    caplog.set_level(logging.INFO, logger="inventaio.chat")
+    r = chat.http.post("/api/chat/message", json=PREGUNTA, headers=token(1))
+    assert r.status_code == 200 and "x-conversacion-id" not in r.headers
+    assert chat.estado["historial"].conversaciones == {}
+    assert "guardado=no" in caplog.text
+
+
+def test_con_consentimiento_se_guarda_el_turno_y_se_continua(chat, caplog):
+    caplog.set_level(logging.INFO, logger="inventaio.chat")
+    aceptar(chat, 1)
+    primero = chat.http.post("/api/chat/message", json=PREGUNTA, headers=token(1))
+    id_conversacion = primero.headers["x-conversacion-id"]
+    historial = chat.estado["historial"]
+    guardada = historial.mensajes(1, uuid_de(id_conversacion))
+    assert guardada["titulo"] == "¿Qué productos están críticos en GLORIETA?"
+    pregunta, respuesta = guardada["mensajes"]
+    assert (pregunta["rol"], pregunta["texto"]) == ("usuario", PREGUNTA["mensajes"][0]["texto"])
+    assert respuesta["texto"] == "En GLORIETA hay 173 productos críticos." and respuesta["respaldo"] is False
+    assert [b["forma"] for b in respuesta["bloques"]] == ["tabla"]
+    assert "guardado=sí" in caplog.text
+
+    seguida = {"mensajes": [*PREGUNTA["mensajes"], {"rol": "agente", "texto": respuesta["texto"]},
+                            {"rol": "usuario", "texto": "¿Y en LA 21?"}], "conversacion_id": id_conversacion}
+    segundo = chat.http.post("/api/chat/message", json=seguida, headers=token(1))
+    assert segundo.headers["x-conversacion-id"] == id_conversacion
+    assert len(historial.mensajes(1, uuid_de(id_conversacion))["mensajes"]) == 4
+    cuerpo = json.loads(chat.agente.peticiones[-1].content)
+    assert set(cuerpo) == {"mensajes"} and len(cuerpo["mensajes"]) == 3      # el id no llega al agente
+
+
+def uuid_de(texto: str):
+    import uuid
+
+    return uuid.UUID(texto)
+
+
+def test_continuar_una_conversacion_ajena_empieza_otra(chat):
+    aceptar(chat, 1)
+    aceptar(chat, 3)
+    ajena = chat.http.post("/api/chat/message", json=PREGUNTA, headers=token(1)).headers["x-conversacion-id"]
+    r = chat.http.post("/api/chat/message", json={**PREGUNTA, "conversacion_id": ajena}, headers=token(3))
+    propia = r.headers["x-conversacion-id"]
+    historial = chat.estado["historial"]
+    assert propia != ajena
+    assert len(historial.mensajes(1, uuid_de(ajena))["mensajes"]) == 2          # la ajena no cambió
+    assert historial.mensajes(3, uuid_de(ajena)) is None and historial.mensajes(3, uuid_de(propia)) is not None
+
+
+@pytest.mark.parametrize("final", [
+    [bloque("error", {"codigo": "llm_no_disponible", "mensaje": "El modelo no está disponible"})],
+    [],                                                                      # corta sin done ni error
+])
+def test_un_flujo_que_no_termina_bien_no_se_guarda(chat, final):
+    aceptar(chat, 1)
+    chat.agente.eventos = [bloque("token", {"texto": "En GLORIETA"}), *final]
+    r = chat.http.post("/api/chat/message", json=PREGUNTA, headers=token(1))
+    assert r.status_code == 200 and "x-conversacion-id" in r.headers
+    assert chat.estado["historial"].conversaciones == {}
+
+
+def test_respuesta_de_respaldo(chat):
+    aceptar(chat, 1)
+    chat.agente.eventos = [bloque("token", {"texto": "No pude verificar las cifras."}),
+                           bloque("done", {"respaldo": True, "fidelidad": "respaldo"})]
+    id_ = chat.http.post("/api/chat/message", json=PREGUNTA, headers=token(1)).headers["x-conversacion-id"]
+    respuesta = chat.estado["historial"].mensajes(1, uuid_de(id_))["mensajes"][1]
+    assert respuesta["respaldo"] is True and respuesta["bloques"] == []
+
+
+def test_si_el_historial_falla_el_chat_sigue(chat, caplog):
+    caplog.set_level(logging.INFO, logger="inventaio.chat")
+    chat.estado["historial"] = HistorialMemoria(falla=RuntimeError("base caída"))
+    r = chat.http.post("/api/chat/message", json=PREGUNTA, headers=token(1))
+    assert r.status_code == 200 and eventos(r.text)[-1] == "done" and "x-conversacion-id" not in r.headers
+    assert "no se pudo consultar el historial (RuntimeError)" in caplog.text and "base caída" not in caplog.text
+
+
+def test_si_falla_al_guardar_la_respuesta_ya_llego(chat, caplog):
+    caplog.set_level(logging.INFO, logger="inventaio.chat")
+    aceptar(chat, 1)
+    historial = chat.estado["historial"]
+
+    def falla(*args):
+        raise RuntimeError("disco lleno")
+
+    historial.guardar_turno = falla
+    r = chat.http.post("/api/chat/message", json=PREGUNTA, headers=token(1))
+    assert r.status_code == 200 and eventos(r.text)[-1] == "done"
+    assert "no se pudo guardar el turno (RuntimeError)" in caplog.text and "guardado=no" in caplog.text
+
+
+def test_el_texto_guardado_no_va_al_registro(chat, caplog):
+    caplog.set_level(logging.DEBUG)
+    aceptar(chat, 1)
+    pregunta = {"mensajes": [{"rol": "usuario", "texto": f"Mi cédula es {TESTIGO}"}]}
+    chat.agente.eventos = [bloque("token", {"texto": f"Anotado: {TESTIGO}"}), bloque("done", {})]
+    r = chat.http.post("/api/chat/message", json=pregunta, headers=token(1))
+    assert TESTIGO in chat.estado["historial"].mensajes(1, uuid_de(r.headers["x-conversacion-id"]))["mensajes"][0]["texto"]
+    assert TESTIGO not in caplog.text and "guardado=sí" in caplog.text
+
