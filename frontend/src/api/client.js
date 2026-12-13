@@ -370,6 +370,29 @@ export function getAlertasML({ tipo, urgencia, origen, categoria, sucursalId, pa
 
 // ── ML (INV-26 e INV-27) ───────────────────────────
 // Pronóstico por ids, como Release 1 (G2). INV-79: fechaInicio y fechaFin (AAAA-MM-DD), opcionales
+// ── Historial de conversaciones con Vera (INV-37) ──
+// La decisión del usuario y el aviso de privacidad vigente (versión, plazo y responsable)
+export function getConsentimientoHistorial(op) {
+  return apiFetch('/chat/consentimiento', op)
+}
+
+// Guardar o no guardar; pasar a «No guardar» borra lo guardado
+export function cambiarConsentimientoHistorial(aceptado, op) {
+  return apiFetch('/chat/consentimiento', { ...op, method: 'PUT', body: { aceptado } })
+}
+
+export function getConversaciones(op) {
+  return apiFetch('/chat/conversaciones', op)
+}
+
+export function getConversacion(id, op) {
+  return apiFetch(`/chat/conversaciones/${id}`, op)
+}
+
+export function borrarConversacion(id, op) {
+  return apiFetch(`/chat/conversaciones/${id}`, { ...op, method: 'DELETE' })
+}
+
 // INV-73: la calibración del pronóstico en el último mes con ventas (solo el gerente). La primera vez tras datos nuevos
 // responde estado_calculo=calculando: la tarjeta vuelve a consultar
 export function getCalibracion(op) {

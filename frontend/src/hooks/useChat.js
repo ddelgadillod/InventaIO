@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { enviarMensaje } from '../api/chat'
 import {
   MAX_MENSAJES_GUARDADOS, aplicarEvento, describirError, historialParaEnviar,
-  mensajeAgenteVacio, mensajeUsuario,
+  mensajeAgenteVacio, mensajeUsuario, mensajesGuardados,
 } from '../utils/chat'
 
 const ESPERA_POR_DEFECTO_S = 5
@@ -20,6 +20,9 @@ export const DEMORA_MS = 10_000
 
 export default function useChat() {
   const [mensajes, setMensajes] = useState([])
+  // INV-37: la conversación guardada que se está continuando (null: ninguna, o el usuario no guarda)
+  const [conversacionId, setConversacionId] = useState(null)
+  const conversacionRef = useRef(null)
   const [fase, setFase] = useState('reposo')
   const [error, setError] = useState(null)
   const [esperaS, setEsperaS] = useState(null)
@@ -64,7 +67,12 @@ export default function useChat() {
     setFase('enviando')
     vigilarDemora()
     try {
-      const eventos = await enviarMensaje(historialParaEnviar(lista), { signal: ctrl.signal })
+      const eventos = await enviarMensaje(historialParaEnviar(lista),
+        { signal: ctrl.signal, conversacionId: conversacionRef.current })
+      if (eventos.conversacionId) {
+        conversacionRef.current = eventos.conversacionId
+        setConversacionId(eventos.conversacionId)
+      }
       setFase('transmitiendo')
       let termino = false
       for await (const evento of eventos) {
@@ -153,11 +161,30 @@ export default function useChat() {
     setMensajes([])
     setError(null)
     setFase('reposo')
+    conversacionRef.current = null
+    setConversacionId(null)
   }, [cancelar])
 
+  // INV-37: retoma una conversación guardada: sus mensajes en pantalla, y las preguntas siguientes la continúan
+  const retomar = useCallback((conversacion) => {
+    cancelar()
+    setMensajes(mensajesGuardados(conversacion))
+    setError(null)
+    setFase('reposo')
+    conversacionRef.current = conversacion.id
+    setConversacionId(conversacion.id)
+  }, [cancelar])
+
+  // INV-37: la conversación abierta se borró del historial: lo que está en pantalla queda, sin id
+  const olvidarConversacion = useCallback((id) => {
+    if (conversacionRef.current !== id) return
+    conversacionRef.current = null
+    setConversacionId(null)
+  }, [])
+
   return {
-    mensajes, fase, error, esperaS, demorado,
+    mensajes, fase, error, esperaS, demorado, conversacionId,
     ocupado: ['enviando', 'transmitiendo', 'espera'].includes(fase),
-    enviar, reintentar, detener, nuevaConversacion,
+    enviar, reintentar, detener, nuevaConversacion, retomar, olvidarConversacion,
   }
 }

@@ -85,6 +85,8 @@ export function simularApi(rutas = {}) {
         headers: { 'Content-Type': 'text/event-stream', ...r.headers },
       })
     }
+    // 204 y 304 no llevan cuerpo (el constructor de Response lo exige), como las respuestas reales
+    if ([204, 304].includes(r.status)) return new Response(null, { status: r.status, headers: r.headers })
     return new Response(JSON.stringify(r.body ?? {}), {
       status: r.status ?? 200,
       headers: { 'Content-Type': 'application/json', ...r.headers },
