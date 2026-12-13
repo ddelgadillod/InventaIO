@@ -156,13 +156,13 @@ AMBIENTE=staging
 KUBECTL=kubectl
 ORIGEN=$(aleatorio)
 # En lugar de Parameter Store: secretos nuevos en cada corrida
-secreto() { if [[ $1 == origen-secreto ]]; then echo "$ORIGEN"; else aleatorio; fi; }
+secreto() { if [[ $1 == origen-secreto ]]; then echo "$ORIGEN"; elif [[ -n ${2:-} ]]; then "$2"; else aleatorio; fi; }
 fallar() { falla "$*"; exit 1; }
 paso() { :; }
 # shellcheck source=/dev/null
 source <(sed -n -e '/^preparar_cluster() {/,/^}/p' -e '/^migrar() {/,/^}/p' -e '/^hay_base_lista() {/,/^}/p' \
-    -e '/^esperar_servicios() {/,/^}/p' "$RAIZ/scripts/desplegar.sh")
-for funcion in preparar_cluster migrar hay_base_lista esperar_servicios; do
+    -e '/^esperar_servicios() {/,/^}/p' -e '/^generar_vapid() {/,/^}/p' "$RAIZ/scripts/desplegar.sh")
+for funcion in preparar_cluster migrar hay_base_lista esperar_servicios generar_vapid; do
     declare -F "$funcion" >/dev/null || fallar "scripts/desplegar.sh ya no tiene la función $funcion"
 done
 
@@ -265,6 +265,13 @@ else
     falla "Ni la X-Forwarded-For falsa ni una IP interna" "Redis tiene: ${claves:-nada}"
 fi
 
+# ── Notificaciones push ─────────────────────────────
+
+seccion "Notificaciones push (INV-71)"
+# La clave VAPID que generó preparar_cluster llega al Core API por el Secret
+emisor=$(k exec deployment/api -- python -c 'from push.servicio import get_emisor; print("con-push" if get_emisor() else "sin-push")' 2>/dev/null || true)
+if [[ $emisor == con-push ]]; then ok "Clave VAPID en el Core API"; else falla "Clave VAPID en el Core API" "${emisor:-sin respuesta}"; fi
+
 # ── Reglas de red ───────────────────────────────────
 
 seccion "Reglas de red: lo permitido conecta y lo demás no"
@@ -332,7 +339,8 @@ red conecta    api        postgres   5432
 red conecta    api        redis      6379
 red conecta    api        ml-service 8001
 red conecta    api        nlp-agent  8002
-red no-conecta api        "$BEDROCK" 443
+red conecta    api        fcm.googleapis.com 443   # INV-71: los servicios de push
+red no-conecta api        169.254.169.254 80     # pero no los metadatos de la máquina
 red conecta    ml-service postgres   5432
 red no-conecta ml-service redis      6379
 red no-conecta ml-service "$BEDROCK" 443

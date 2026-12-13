@@ -141,10 +141,15 @@ if [[ $AMBIENTE == produccion ]]; then
     echo "== Guardado semanal de las predicciones servidas"
     install -m 644 "$(dirname "$0")/systemd/inventaio-predicciones.service" /etc/systemd/system/
     install -m 644 "$(dirname "$0")/systemd/inventaio-predicciones.timer" /etc/systemd/system/
+    # INV-71: el resumen de alertas por push, de lunes a sábado a las 13:15
+    echo "== Resumen diario de alertas por push"
+    install -m 644 "$(dirname "$0")/systemd/inventaio-push-resumen.service" /etc/systemd/system/
+    install -m 644 "$(dirname "$0")/systemd/inventaio-push-resumen.timer" /etc/systemd/system/
     systemctl daemon-reload
     systemctl enable --now inventaio-copia-semanal.timer 2>/dev/null
     systemctl enable --now inventaio-salud.timer 2>/dev/null
     systemctl enable --now inventaio-predicciones.timer 2>/dev/null
+    systemctl enable --now inventaio-push-resumen.timer 2>/dev/null
 fi
 
 echo "== Listo"

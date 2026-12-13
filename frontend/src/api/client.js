@@ -12,6 +12,7 @@
 
 import { informarRespuesta } from '../hooks/useConexion'
 import { CABECERA_GUARDADO, borrarDatosGuardados } from '../utils/pwa'
+import { suscripcionActual } from '../utils/push'
 
 const BASE = '/api'
 
@@ -203,6 +204,8 @@ export async function login(email, password) {
 }
 
 export async function logout() {
+  // INV-71: este dispositivo deja de recibir las notificaciones de esta persona (antes de cerrar: necesita el token)
+  await olvidarPushDelDispositivo()
   try {
     // El refresh token se lee al enviar: si el token de acceso venció, la renovación cambia los dos antes de repetir
     await apiFetch('/auth/logout', {
@@ -261,6 +264,35 @@ export function marcarNotificacion(id, op) {
 
 export function marcarTodasNotificaciones(op) {
   return apiFetch('/notificaciones/leidas', { ...op, method: 'POST' })
+}
+
+// ── Notificaciones push (INV-71) ──
+// La clave pública VAPID para suscribirse; 503 si el ambiente no tiene push
+export function getClavePush(op) {
+  return apiFetch('/push/clave', op)
+}
+
+// Cuántos dispositivos del usuario reciben notificaciones
+export function getDispositivosPush(op) {
+  return apiFetch('/push/suscripciones', op)
+}
+
+// La suscripción del navegador (PushSubscription.toJSON()); la misma dirección se actualiza
+export function suscribirPush(suscripcion, op) {
+  return apiFetch('/push/suscripciones', { ...op, method: 'POST', body: suscripcion })
+}
+
+export function bajaPush(endpoint, op) {
+  return apiFetch('/push/suscripciones', { ...op, method: 'DELETE', body: { endpoint } })
+}
+
+// Al cerrar sesión: se borra la suscripción en el servidor y en el navegador. Si el servidor no responde, la del
+// navegador se borra igual: el servicio de push dirá que venció y el Core API la quitará en el próximo envío
+async function olvidarPushDelDispositivo() {
+  const suscripcion = await suscripcionActual()
+  if (!suscripcion) return
+  try { await bajaPush(suscripcion.endpoint, { timeoutMs: 5000 }) } catch { /* se borra del navegador igual */ }
+  try { await suscripcion.unsubscribe() } catch { /* no hay más que hacer */ }
 }
 
 export function cambiarPassword(actual, nueva, op) {

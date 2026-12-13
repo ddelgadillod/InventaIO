@@ -73,16 +73,21 @@ Sin las claves VAPID configuradas, las rutas de suscripción responden 503 y no 
 - **Mi cuenta:** la sección «Notificaciones en este dispositivo», con el estado (activas, bloqueadas por el navegador o no
   disponibles) y el interruptor. En iPhone sin la aplicación instalada, explica que hay que instalarla.
 - **Service worker** (`frontend/src/sw.js`): el evento `push` muestra la notificación, con el ícono de la aplicación; el
-  toque abre la aplicación en la página del enlace (o la enfoca si ya está abierta).
+  toque abre la aplicación en la página del enlace (o la enfoca si ya está abierta). El resumen reemplaza al del día
+  anterior; los recordatorios se acumulan. Un enlace que no sea de la aplicación abre el inicio.
+- **Cerrar sesión** (agregado al programar, 12-dic): borra la suscripción de ese dispositivo, en el servidor y en el
+  navegador, como INV-70 borra lo guardado. Así, en un equipo compartido, quien entra después no recibe las
+  notificaciones de quien salió. Al volver a entrar, se activan otra vez en Mi cuenta.
 
 ### 4.4 Infraestructura
 
 - **Reglas de red** (`k8s/base/red.yaml`): el Core API puede salir a internet solo por el 443, sin los rangos privados ni
   los metadatos de la máquina. Va en staging y en producción.
-- **Claves VAPID:** `desplegar.sh` las genera la primera vez y las guarda en Parameter Store, como los demás secretos
-  (`vapid-privada` y `vapid-publica`), y las pasa al Secret del Core API. En local, en `.env`.
-- **Temporizador del resumen** (`inventaio-push-resumen.{service,timer}`): lunes a sábado a las 13:15, solo en producción;
-  lo instala `preparar_k3s.sh`.
+- **Clave VAPID:** `desplegar.sh` genera la privada la primera vez (con openssl) y la guarda cifrada en Parameter Store
+  (`vapid-privada`), como los demás secretos, y la pasa al Secret del Core API. La pública se deriva de ella en el Core
+  API: no hace falta guardarla. El contacto de la firma es `url-publica`. En local, en `.env` (`python -m push.claves`).
+- **Temporizador del resumen** (`inventaio-push-resumen.{service,timer}`, que corre `scripts/push_resumen.sh`): lunes a
+  sábado a las 13:15, solo en producción; lo instala `preparar_k3s.sh`. En staging se corre a mano.
 
 ## 5. Criterios de aceptación
 

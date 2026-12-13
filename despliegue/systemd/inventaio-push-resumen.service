@@ -1,0 +1,12 @@
+# InventAI/o — Resumen diario de alertas por push (INV-71, scripts/push_resumen.sh). La instala despliegue/preparar_k3s.sh
+# solo en producción, con su temporizador. Ver qué hizo: journalctl -u inventaio-push-resumen (solo conteos, sin textos)
+[Unit]
+Description=InventAI/o: resumen diario de alertas por push
+After=k3s.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ec2-user
+Environment=HOME=/home/ec2-user
+ExecStart=/bin/bash /opt/inventaio/repo/scripts/push_resumen.sh

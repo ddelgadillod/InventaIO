@@ -19,9 +19,10 @@
 #
 # Lo que no vive en el repositorio sale de Parameter Store (/inventaio/<ambiente>/…), con el rol de la máquina:
 #   postgres-password, jwt-secret-key, origen-secreto   el Secret «inventaio-secretos». Si faltan la primera vez, se
-#                                                       generan aquí y se guardan cifrados: no salen de AWS
+#   y vapid-privada (INV-71)                            generan aquí y se guardan cifrados: no salen de AWS
 #   dominio-origen                                      el nombre del origen, para Caddy y Let's Encrypt
-#   url-publica                                         la URL de CloudFront, donde corre el humo
+#   url-publica                                         la URL de CloudFront, donde corre el humo; también el
+#                                                       contacto de la firma de las notificaciones push (INV-71)
 #   humo-email, humo-clave                              la cuenta de las pruebas de humo
 #   rds-endpoint                                        solo producción: el endpoint de RDS
 set -euo pipefail
@@ -59,12 +60,23 @@ guardar_param() {
         >/dev/null || echo "AVISO: no se pudo guardar /inventaio/$AMBIENTE/$1 en Parameter Store"
 }
 
-# secreto <nombre>: el valor de Parameter Store; si no existe, lo genera y lo guarda cifrado sin sobrescribir
+generar_token() { python3 -c 'import secrets; print(secrets.token_urlsafe(48))'; }
+
+# INV-71: la clave privada VAPID de las notificaciones push, una P-256 en PKCS8 DER y en base64url (api/push/claves.py).
+# La pública se deriva de ella en el Core API
+generar_vapid() {
+    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER 2>/dev/null \
+        | python3 -c 'import base64, sys; print(base64.urlsafe_b64encode(sys.stdin.buffer.read()).rstrip(b"=").decode())'
+}
+
+# secreto <nombre> [generador]: el valor de Parameter Store; si no existe, lo genera (por defecto, un token al azar) y
+# lo guarda cifrado sin sobrescribir
 secreto() {
     local valor
     valor=$(param "$1")
     if [[ -z $valor ]]; then
-        valor=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
+        valor=$("${2:-generar_token}")
+        [[ -n $valor ]] || fallar "no se pudo generar el secreto nuevo $1"
         aws ssm put-parameter --region "$REGION" --name "/inventaio/$AMBIENTE/$1" --type SecureString \
             --value "$valor" >/dev/null || fallar "no se pudo guardar el secreto nuevo $1 en Parameter Store"
         echo "Generado /inventaio/$AMBIENTE/$1 (no sale de AWS)" >&2
@@ -115,16 +127,18 @@ exigir_imagenes() {
 
 # El espacio de nombres, el Secret y el esquema del tag. No reinicia nada: los pods leen el Secret al arrancar
 preparar_cluster() {
-    local postgres jwt origen
+    local postgres jwt origen vapid
     $KUBECTL apply -f "$DIR/k8s/base/namespace.yaml" >/dev/null || fallar "kubectl no llega al clúster"
     # Fuera de la sustitución de procesos: ahí un error no detendría el script
     postgres=$(secreto postgres-password)
     jwt=$(secreto jwt-secret-key)
     origen=$(secreto origen-secreto)
-    [[ -n $postgres && -n $jwt && -n $origen ]] || fallar "un secreto de Parameter Store quedó vacío"
+    vapid=$(secreto vapid-privada generar_vapid)
+    [[ -n $postgres && -n $jwt && -n $origen && -n $vapid ]] || fallar "un secreto de Parameter Store quedó vacío"
     # Por un archivo y no por la línea de comandos: los valores no quedan en la lista de procesos
     $KUBECTL create secret generic inventaio-secretos -n "$NS" --dry-run=client -o yaml --from-env-file=<(
-        printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET_KEY=%s\nORIGEN_SECRETO=%s\n' "$postgres" "$jwt" "$origen"
+        printf 'POSTGRES_PASSWORD=%s\nJWT_SECRET_KEY=%s\nORIGEN_SECRETO=%s\nVAPID_CLAVE_PRIVADA=%s\n' \
+            "$postgres" "$jwt" "$origen" "$vapid"
     ) | $KUBECTL apply -f - >/dev/null || fallar "no se pudo crear el Secret inventaio-secretos"
     $KUBECTL create configmap inventaio-esquema -n "$NS" --dry-run=client -o yaml \
         --from-file=01-init.sql="$DIR/database/init.sql" | $KUBECTL apply -f - >/dev/null \
@@ -139,8 +153,10 @@ literal() {
 
 # render <tag>: la kustomization del ambiente con las imágenes del tag y lo que sale de Parameter Store
 render() {
-    local tag=$1 dir=$BASE/versiones/$1 dominio rds servicio responsable_nombre responsable_correo
+    local tag=$1 dir=$BASE/versiones/$1 dominio rds servicio responsable_nombre responsable_correo url_publica
     dominio=$(param dominio-origen)
+    # INV-71: el contacto de la firma de las notificaciones push es la dirección pública de la aplicación
+    url_publica=$(param url-publica)
     # INV-37: el responsable del aviso de privacidad del historial de Vera. Son datos personales y no van al
     # repositorio; sin los parámetros, el aviso dice «pendiente»
     responsable_nombre=$(param responsable-nombre)
@@ -164,6 +180,7 @@ render() {
         echo "      - DOMINIO=$dominio"
         [[ -n $responsable_nombre ]] && literal RESPONSABLE_NOMBRE "$responsable_nombre"
         [[ -n $responsable_correo ]] && literal RESPONSABLE_CORREO "$responsable_correo"
+        [[ $url_publica == https://* ]] && literal VAPID_CONTACTO "$url_publica"
         if [[ $AMBIENTE == produccion ]]; then
             rds=$(param rds-endpoint)
             [[ -n $rds ]] || fallar "falta /inventaio/produccion/rds-endpoint en Parameter Store"

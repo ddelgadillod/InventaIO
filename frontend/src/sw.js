@@ -8,6 +8,8 @@
  *     guardado, que dura 7 días y se separa por usuario.
  *   - Todo lo demás del API, incluida Vera, no pasa por aquí: va directo a la red.
  *   - Una versión nueva espera a que la persona pulse «Actualizar» (AvisoActualizacion.jsx).
+ *   - INV-71: muestra las notificaciones push del Core API; el toque abre la aplicación en la página del enlace (o la
+ *     enfoca si ya está abierta). Qué se muestra lo decide utils/push.js.
  */
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
@@ -18,6 +20,7 @@ import {
   CABECERA_GUARDADO, CACHE_DATOS, ESPERA_RED_SEGUNDOS, MENSAJE_BORRAR, VENCE_SEGUNDOS,
   claveConUsuario, esRutaGuardada, usuarioDelToken,
 } from './utils/pwa'
+import { notificacionDe } from './utils/push'
 
 // Cuándo se cerró la sesión por última vez: lo que se pidió antes no se guarda al llegar
 let borradoEn = 0
@@ -79,3 +82,30 @@ registerRoute(
     ],
   }),
 )
+
+// ── Notificaciones push (INV-71) ──
+// Lo que trae el push: JSON del Core API; si no lo es, el texto tal cual
+function datosDe(evento) {
+  try {
+    return evento.data?.json() ?? null
+  } catch {
+    return evento.data?.text() ?? null
+  }
+}
+
+self.addEventListener('push', (evento) => {
+  const { titulo, opciones } = notificacionDe(datosDe(evento))
+  evento.waitUntil(self.registration.showNotification(titulo, opciones))
+})
+
+self.addEventListener('notificationclick', (evento) => {
+  evento.notification.close()
+  const destino = new URL(evento.notification.data?.enlace ?? '/', self.location.origin).href
+  evento.waitUntil((async () => {
+    const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const abierta = ventanas.find(v => new URL(v.url).origin === self.location.origin)
+    if (!abierta) return self.clients.openWindow(destino)
+    const enfocada = await abierta.focus()
+    return enfocada.url === destino ? enfocada : enfocada.navigate(destino).catch(() => enfocada)
+  })())
+})

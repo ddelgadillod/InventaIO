@@ -1,0 +1,11 @@
+# InventAI/o — De lunes a sábado a las 13:15 de Bogotá: producción enciende a las 13:00 (decisión 83) y el script espera
+# a que el Core API esté listo. Sin Persistent: un día que no encendió no se envía al día siguiente.
+# Próxima corrida: systemctl list-timers inventaio-push-resumen.timer
+[Unit]
+Description=InventAI/o: resumen diario de alertas por push
+
+[Timer]
+OnCalendar=Mon..Sat *-*-* 13:15:00 America/Bogota
+
+[Install]
+WantedBy=timers.target

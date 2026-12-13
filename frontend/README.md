@@ -222,4 +222,8 @@ es de infraestructura. Ninguno queda sin destino.
 | `POST /api/ml/predict` | `predecir` | Predicciones | INV-26 |
 | `POST /api/chat/message` | `enviarMensaje` (`src/api/chat.js`, SSE) | Vera (panel global, en todas las páginas; «Preguntar a Vera» en Alertas) | INV-35 (contrato v1.1 de `docs/INV-36-api-chat.md`) |
 | `GET /api/chat/health` | `saludVera` (`src/api/chat.js`; no usa `apiFetch`, que descarta el `motivo` del 503) | Vera, al abrirse: aviso y envío bloqueado si el agente no está listo | INV-35 (M3 del 27-oct) |
+| `GET /api/push/clave` | `getClavePush` | Mi cuenta («Notificaciones en este dispositivo») | INV-71 (503 sin push: «no disponibles») |
+| `GET /api/push/suscripciones` | `getDispositivosPush` | Mi cuenta | INV-71 |
+| `POST /api/push/suscripciones` | `suscribirPush` | Mi cuenta (activar, y al abrir si ya estaba activa) | INV-71 |
+| `DELETE /api/push/suscripciones` | `bajaPush` | Mi cuenta (desactivar); cerrar sesión | INV-71 |
 | `GET /api/health` | — | — | Infraestructura, sin pantalla |

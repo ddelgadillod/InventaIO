@@ -2,6 +2,7 @@
 # servicio, como la red interna de compose:
 #   internet → Caddy (80, 443) → web (8080) → api (8000) → ml-service (8001), nlp-agent (8002), Redis (6379), base (5432)
 #   nlp-agent → api (8000), Bedrock (443) y los metadatos de la máquina (rol de IAM)
+#   api → internet solo por el 443, para las notificaciones push (INV-71), sin la red privada ni los metadatos
 # Solo el agente llega a los metadatos (169.254.169.254): ningún otro pod puede usar el rol de la máquina.
 # La base es un pod en staging y ci (k8s/componentes/postgres) y RDS en producción (la variante abre su red).
 apiVersion: networking.k8s.io/v1
@@ -150,6 +151,16 @@ spec:
       ports:
         - protocol: TCP
           port: 8002
+    # INV-71: los servicios de push de Google, Mozilla, Apple y Microsoft, solo por el 443 y sin la red privada ni los
+    # metadatos de la máquina (decisión de seguridad de INV-71). A qué direcciones envía lo limita además el Core API
+    # (api/push/envio.py, SERVICIOS_PUSH): la dirección de una suscripción la manda el navegador
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+      ports:
+        - protocol: TCP
+          port: 443
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
