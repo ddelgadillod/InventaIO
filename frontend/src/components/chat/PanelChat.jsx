@@ -1,16 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AlertCircle, Maximize2, Minimize2, Plus, RotateCcw, SendHorizontal, Square, X } from 'lucide-react'
+import { AlertCircle, History, Maximize2, Minimize2, Plus, RotateCcw, SendHorizontal, Square, X } from 'lucide-react'
 import { MensajeUsuario, MensajeVera } from './MensajeChat'
 import Vera from './Vera'
 import useChatPanel, { ID_BOTON_VERA, ID_CAMPO_VERA, ID_VENTANA_VERA } from '../../hooks/useChatPanel'
 import { useLocation } from 'react-router'
 import { useAuth } from '../../api/AuthContext'
 import { MAX_CARACTERES_MENSAJE, saludVera } from '../../api/chat'
+import { cambiarConsentimientoHistorial, getConsentimientoHistorial } from '../../api/client'
 import { useConsulta } from '../../hooks/useConsulta'
 import useConexion from '../../hooks/useConexion'
 import { TURNOS_QUE_RECUERDA_EL_AGENTE, describirSalud, etapaDe, seRecortaLaConversacion } from '../../utils/chat'
 import { preguntasRapidas } from '../../utils/preguntasRapidas'
 import ResumenInicio from './ResumenInicio'
+import AvisoHistorial from './AvisoHistorial'
+import HistorialConversaciones from './HistorialConversaciones'
 
 // Distancia al final (px) bajo la cual la lista sigue lo que va llegando
 const PEGADO_AL_FINAL_PX = 48
@@ -56,7 +59,7 @@ export default function PanelChat() {
   const { pathname } = useLocation()
   const {
     mensajes, fase, error, ocupado, enviar, detener, reintentar, nuevaConversacion, cerrar,
-    maximizado, alternarMaximizado, modal, demorado,
+    maximizado, alternarMaximizado, modal, demorado, conversacionId, retomar, olvidarConversacion,
   } = chat
   const [texto, setTexto] = useState('')
   const campo = useRef(null)
@@ -67,6 +70,32 @@ export default function PanelChat() {
   // INV-70: sin conexión no se puede preguntar; si la red se cae con el panel abierto, se avisa
   const { enLinea } = useConexion()
   const noDisponible = !enLinea || salud.datos?.listo === false
+  // INV-37: si el usuario guarda sus conversaciones. Sin decisión, el aviso de privacidad; si la consulta falla, el
+  // chat sigue igual y solo no se ofrece el historial
+  const consentimiento = useConsulta(op => getConsentimientoHistorial(op), [])
+  const decision = consentimiento.datos?.decision
+  const sinDecidir = Boolean(consentimiento.datos) && decision === null
+  const guarda = decision?.aceptado === true
+  const [vista, setVista] = useState('chat')
+  const [decidiendo, setDecidiendo] = useState(false)
+  const [errorDecision, setErrorDecision] = useState(null)
+  const decidir = async (aceptado) => {
+    setDecidiendo(true)
+    setErrorDecision(null)
+    try {
+      await cambiarConsentimientoHistorial(aceptado)
+      consentimiento.recargar()
+    } catch {
+      setErrorDecision('No se pudo guardar tu decisión. Inténtalo de nuevo.')
+    } finally {
+      setDecidiendo(false)
+    }
+  }
+  const abrirConversacion = (conversacion) => {
+    retomar(conversacion)
+    setVista('chat')
+    pegado.current = true
+  }
 
   // Foco en el campo al abrir; al cerrar, de vuelta en el botón flotante
   useEffect(() => {
@@ -145,7 +174,14 @@ export default function PanelChat() {
             <h2 className="text-base font-bold leading-tight">Vera</h2>
             <p className="text-xs text-white/70 truncate">Pregúntale a tu inventario</p>
           </div>
-          <button type="button" onClick={() => { nuevaConversacion(); campo.current?.focus() }} disabled={!mensajes.length && !error}
+          {consentimiento.datos && (
+            <button type="button" onClick={() => setVista(v => (v === 'historial' ? 'chat' : 'historial'))}
+              aria-label="Historial de conversaciones" title="Historial de conversaciones" aria-pressed={vista === 'historial'}
+              className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 aria-pressed:bg-white/15 aria-pressed:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+              <History className="w-5 h-5" aria-hidden="true" />
+            </button>
+          )}
+          <button type="button" onClick={() => { nuevaConversacion(); setVista('chat'); campo.current?.focus() }} disabled={!mensajes.length && !error}
             aria-label="Nueva conversación" title="Nueva conversación"
             className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
             <Plus className="w-5 h-5" aria-hidden="true" />
@@ -183,7 +219,15 @@ export default function PanelChat() {
 
         <div ref={lista} onScroll={alDesplazar} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4" role="log" aria-live="polite" aria-busy={ocupado} aria-label="Conversación con Vera">
           <div className={`space-y-3 ${columna}`}>
-            {mensajes.length === 0 && (
+            {vista === 'historial' && (
+              <HistorialConversaciones guarda={guarda} actual={conversacionId} onAbrir={abrirConversacion}
+                onNueva={() => { nuevaConversacion(); setVista('chat'); campo.current?.focus() }}
+                onBorrada={olvidarConversacion} onIrACuenta={cerrar} />
+            )}
+            {vista === 'chat' && sinDecidir && (
+              <AvisoHistorial aviso={consentimiento.datos.aviso} onDecidir={decidir} decidiendo={decidiendo} error={errorDecision} />
+            )}
+            {vista === 'chat' && mensajes.length === 0 && (
               <div className="text-sm text-slate-600 space-y-3">
                 <p><span className="font-semibold text-brand-navy">Hola, soy Vera</span>, la asistente de InventAI/o. Respondo con los datos de tu inventario, alertas, ventas y recomendaciones.</p>
                 {/* INV-39 (H5): las cifras del rol antes de la primera pregunta; sin red, Vera no está disponible */}
@@ -192,10 +236,10 @@ export default function PanelChat() {
                 <Botones textos={rapidas.preguntas} onElegir={mandar} deshabilitado={ocupado || noDisponible} etiqueta="Preguntas rápidas" />
               </div>
             )}
-            {mensajes.map(m => (m.rol === 'usuario'
+            {vista === 'chat' && mensajes.map(m => (m.rol === 'usuario'
               ? <MensajeUsuario key={m.id} mensaje={m} />
               : <MensajeVera key={m.id} mensaje={m} />))}
-            {estado && (
+            {vista === 'chat' && estado && (
               <div role="status" className="flex items-start gap-2 text-xs text-slate-500">
                 <Vera variante="avatar" pensando className="w-7 h-7 shrink-0" titulo="" />
                 <div className="pt-1.5 space-y-1">
@@ -206,7 +250,7 @@ export default function PanelChat() {
                 </div>
               </div>
             )}
-            {error && (
+            {vista === 'chat' && error && (
               <div role="alert" className="ml-9 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
                 <p className="flex items-center gap-1.5 font-semibold"><AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />{error.titulo}</p>
                 <p className="mt-0.5 text-xs">{error.detalle}</p>
@@ -218,7 +262,7 @@ export default function PanelChat() {
                 )}
               </div>
             )}
-            {sugerencias.length > 0 && (
+            {vista === 'chat' && sugerencias.length > 0 && (
               <div className="pl-9"><Botones textos={sugerencias} onElegir={mandar} deshabilitado={ocupado || noDisponible} etiqueta="Sugerencias de seguimiento" /></div>
             )}
           </div>
@@ -255,7 +299,7 @@ export default function PanelChat() {
               )}
             </div>
             <p className="mt-1 flex justify-between text-[11px] text-slate-500">
-              <span>Enter envía · Mayús+Enter, nueva línea</span>
+              <span>Enter envía · Mayús+Enter, nueva línea{guarda && ' · Se guarda en tu historial'}</span>
               {texto.length > MAX_CARACTERES_MENSAJE - 200 && <span>{texto.length}/{MAX_CARACTERES_MENSAJE}</span>}
             </p>
           </div>

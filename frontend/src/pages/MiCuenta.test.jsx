@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import MiCuenta from './MiCuenta'
@@ -134,5 +134,67 @@ describe('MenuUsuario del gerente (INV-39, H4a)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cuenta de Carlos Martínez' }))
     await userEvent.click(screen.getByRole('button', { name: 'Usuarios' }))
     expect(onUsuarios).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Mi cuenta: historial de Vera (INV-37)', () => {
+  const AVISO = { version: '2026-12-12', retencion_dias: 90, responsable: { nombre: null, correo: null } }
+  const conDecision = aceptado => ({
+    decision: aceptado === null ? null : { aceptado, version_aviso: '2026-12-12', registrado_en: '2026-12-12T20:00:00Z' },
+    aviso: AVISO,
+  })
+
+  it('sin decisión, muestra el aviso y «Guardar» la registra', async () => {
+    let actual = conDecision(null)
+    const api = simularApi({
+      'GET /api/chat/consentimiento': () => ({ body: actual }),
+      'PUT /api/chat/consentimiento': ({ body }) => {
+        actual = conDecision(body.aceptado)
+        return { body: { ...actual, conversaciones_borradas: 0 } }
+      },
+    })
+    renderConUsuario(<MiCuenta />, USUARIOS.adminNorte)
+    const seccion = await screen.findByRole('region', { name: 'Historial de Vera' })
+    expect(await within(seccion).findByText('Todavía no decidiste si guardar tus conversaciones con Vera.')).toBeInTheDocument()
+    expect(seccion).toHaveTextContent('Responsable del tratamiento: pendiente.')
+    await userEvent.click(within(seccion).getByRole('button', { name: 'Guardar mis conversaciones' }))
+    expect(await within(seccion).findByRole('status')).toHaveTextContent('Tus conversaciones con Vera se guardarán desde ahora.')
+    expect(await within(seccion).findByText('Tus conversaciones con Vera se guardan.')).toBeInTheDocument()
+    expect(api.llamadas.find(l => l.metodo === 'PUT').body).toEqual({ aceptado: true })
+  })
+
+  it('dejar de guardar pide confirmación y dice cuántas se borraron', async () => {
+    let actual = conDecision(true)
+    const api = simularApi({
+      'GET /api/chat/consentimiento': () => ({ body: actual }),
+      'PUT /api/chat/consentimiento': () => {
+        actual = conDecision(false)
+        return { body: { ...actual, conversaciones_borradas: 3 } }
+      },
+    })
+    renderConUsuario(<MiCuenta />, USUARIOS.gerente)
+    const seccion = await screen.findByRole('region', { name: 'Historial de Vera' })
+    await userEvent.click(await within(seccion).findByRole('button', { name: 'Dejar de guardar' }))
+    const confirmar = within(seccion).getByRole('group', { name: 'Confirmar' })
+    expect(confirmar).toHaveTextContent('Se borrarán todas tus conversaciones guardadas.')
+    await userEvent.click(within(confirmar).getByRole('button', { name: 'Cancelar' }))
+    expect(api.llamadas.some(l => l.metodo === 'PUT')).toBe(false)
+    await userEvent.click(within(seccion).getByRole('button', { name: 'Dejar de guardar' }))
+    await userEvent.click(within(seccion).getByRole('button', { name: 'Sí, dejar de guardar' }))
+    expect(await within(seccion).findByRole('status'))
+      .toHaveTextContent('Dejaste de guardar tus conversaciones: se borraron 3 conversaciones.')
+    expect(await within(seccion).findByText('Tus conversaciones con Vera no se guardan.')).toBeInTheDocument()
+    expect(api.llamadas.find(l => l.metodo === 'PUT').body).toEqual({ aceptado: false })
+  })
+
+  it('un error al cambiar la decisión se muestra', async () => {
+    simularApi({
+      'GET /api/chat/consentimiento': { body: conDecision(false) },
+      'PUT /api/chat/consentimiento': { status: 503, body: { detail: 'Base no disponible' } },
+    })
+    renderConUsuario(<MiCuenta />, USUARIOS.gerente)
+    const seccion = await screen.findByRole('region', { name: 'Historial de Vera' })
+    await userEvent.click(await within(seccion).findByRole('button', { name: 'Guardar mis conversaciones' }))
+    expect(await within(seccion).findByRole('alert')).toHaveTextContent('El servicio no está disponible en este momento.')
   })
 })

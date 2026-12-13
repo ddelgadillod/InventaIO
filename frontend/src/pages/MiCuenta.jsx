@@ -3,16 +3,21 @@
  * La persona ve sus datos, cambia su nombre y su contraseña y elige su página de inicio. El correo, el rol y la
  * sucursal los cambia el gerente: aquí solo se ven. El nombre se guarda con PATCH /api/auth/me; la página de inicio,
  * en este navegador (utils/preferencias.js).
+ * INV-37: «Historial de Vera», el aviso de privacidad y la decisión de guardar o no las conversaciones.
  */
 import { useState } from 'react'
 import { KeyRound } from 'lucide-react'
 import { useAuth } from '../api/AuthContext'
-import { actualizarPerfil } from '../api/client'
+import { actualizarPerfil, cambiarConsentimientoHistorial, getConsentimientoHistorial } from '../api/client'
 import CambiarPassword from '../components/CambiarPassword'
+import EstadoConsulta from '../components/EstadoConsulta'
+import { TextoAviso } from '../components/chat/AvisoHistorial'
 import MensajeError from '../components/MensajeError'
 import useConexion from '../hooks/useConexion'
+import { useConsulta } from '../hooks/useConsulta'
 import { iniciosPosibles, inicioDelRol } from '../rutas'
 import { ROLES_NOMBRE } from '../utils/etiquetas'
+import { fmtConteo } from '../utils/formato'
 import { guardarInicio, leerInicio } from '../utils/preferencias'
 
 function ubicacion(user) {
@@ -28,6 +33,77 @@ function Seccion({ titulo, children }) {
       <h3 id={id} className="font-bold text-slate-800">{titulo}</h3>
       {children}
     </section>
+  )
+}
+
+// INV-37: guardar o no las conversaciones con Vera. Dejar de guardar borra lo guardado: se confirma antes
+function HistorialVera({ enLinea }) {
+  const consulta = useConsulta(op => getConsentimientoHistorial(op), [])
+  const [confirmando, setConfirmando] = useState(false)
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState(null)
+  const [aviso, setAviso] = useState(null)
+
+  const decidir = async aceptado => {
+    setGuardando(true)
+    setError(null)
+    setAviso(null)
+    try {
+      const r = await cambiarConsentimientoHistorial(aceptado)
+      setAviso(aceptado
+        ? 'Tus conversaciones con Vera se guardarán desde ahora.'
+        : `Dejaste de guardar tus conversaciones${r.conversaciones_borradas
+          ? `: se ${r.conversaciones_borradas === 1 ? 'borró' : 'borraron'} ${fmtConteo(r.conversaciones_borradas, 'conversación', 'conversaciones')}`
+          : ''}.`)
+      setConfirmando(false)
+      consulta.recargar()
+    } catch (err) {
+      setError(err)
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <Seccion titulo="Historial de Vera">
+      <EstadoConsulta consulta={consulta} alto="h-16">
+        {({ decision, aviso: textoAviso }) => (
+          <div className="space-y-3">
+            <p className="text-sm text-slate-700">
+              {decision === null
+                ? 'Todavía no decidiste si guardar tus conversaciones con Vera.'
+                : decision.aceptado ? 'Tus conversaciones con Vera se guardan.' : 'Tus conversaciones con Vera no se guardan.'}
+            </p>
+            <TextoAviso aviso={textoAviso} />
+            {confirmando ? (
+              <div role="group" aria-label="Confirmar" className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-slate-700">Se borrarán todas tus conversaciones guardadas. ¿Dejar de guardar?</span>
+                <button type="button" onClick={() => decidir(false)} disabled={guardando || !enLinea}
+                  className="h-9 px-4 rounded-lg bg-red-600 text-white text-sm font-semibold disabled:opacity-50">
+                  Sí, dejar de guardar
+                </button>
+                <button type="button" onClick={() => setConfirmando(false)}
+                  className="h-9 px-4 rounded-lg border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                  Cancelar
+                </button>
+              </div>
+            ) : decision?.aceptado ? (
+              <button type="button" onClick={() => setConfirmando(true)} disabled={!enLinea}
+                className="h-9 px-4 rounded-lg border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                Dejar de guardar
+              </button>
+            ) : (
+              <button type="button" onClick={() => decidir(true)} disabled={guardando || !enLinea}
+                className="h-9 px-4 rounded-lg bg-brand-blue text-white text-sm font-semibold disabled:opacity-50">
+                Guardar mis conversaciones
+              </button>
+            )}
+            <MensajeError error={error} />
+            {aviso && <p role="status" className="text-sm text-green-700">{aviso}</p>}
+          </div>
+        )}
+      </EstadoConsulta>
+    </Seccion>
   )
 }
 
@@ -128,6 +204,8 @@ export default function MiCuenta() {
         </div>
         {avisoInicio && <p role="status" className="text-sm text-slate-600">{avisoInicio}</p>}
       </Seccion>
+
+      <HistorialVera enLinea={enLinea} />
 
       {cambiandoPassword && <CambiarPassword onCerrar={() => setCambiandoPassword(false)} />}
     </div>

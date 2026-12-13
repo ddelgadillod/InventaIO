@@ -97,11 +97,13 @@ async function pedir(ruta, init, signal) {
  * pregunta del usuario. Lanza ApiError ante un error HTTP: 401 (tras intentar
  * renovar el token una vez), 422, 429 (con `retryAfter` en segundos) o 5xx.
  */
-export async function enviarMensaje(mensajes, { signal } = {}) {
+// INV-37: con `conversacionId`, continúa esa conversación guardada. Si el usuario guarda sus conversaciones, el
+// Core API devuelve el id en X-Conversacion-Id: queda en `eventos.conversacionId` (null si no se guarda)
+export async function enviarMensaje(mensajes, { signal, conversacionId = null } = {}) {
   const res = await pedir('/api/chat/message', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify({ mensajes }),
+    body: JSON.stringify(conversacionId ? { mensajes, conversacion_id: conversacionId } : { mensajes }),
   }, signal)
   if (!res.ok) {
     const datos = await res.json().catch(() => ({}))
@@ -111,7 +113,9 @@ export async function enviarMensaje(mensajes, { signal } = {}) {
     throw error
   }
   if (!res.body) throw new ApiError(502, 'La respuesta del agente no llegó en streaming')
-  return leerSSE(res.body)
+  const eventos = leerSSE(res.body)
+  eventos.conversacionId = res.headers.get('X-Conversacion-Id')
+  return eventos
 }
 
 /**
