@@ -71,17 +71,26 @@ class Calendario:
 
 
 def _evento_activo(marcas: pd.DataFrame, evento: dict) -> np.ndarray:
+    """Días en que el evento está activo. INV-75: «entre» toma un rango [desde, hasta] (por ejemplo, los días 1 a 7
+    del mes) y `meses`, si está, limita el evento a esos meses (los tramos del mes se estiman en meses ordinarios)."""
     col = marcas[evento["columna"]]
     op = evento["operador"]
     if op == "verdadero":
-        return col.fillna(False).astype(bool).to_numpy()
-    if op == "<=":
-        return (col <= evento["valor"]).to_numpy()
-    if op == ">=":
-        return (col >= evento["valor"]).to_numpy()
-    if op == "==":
-        return (col == evento["valor"]).to_numpy()
-    raise ValueError(f"operador desconocido en eventos_calendario: {op}")
+        activo = col.fillna(False).astype(bool).to_numpy()
+    elif op == "<=":
+        activo = (col <= evento["valor"]).to_numpy()
+    elif op == ">=":
+        activo = (col >= evento["valor"]).to_numpy()
+    elif op == "==":
+        activo = (col == evento["valor"]).to_numpy()
+    elif op == "entre":
+        desde, hasta = evento["valor"]
+        activo = ((col >= desde) & (col <= hasta)).to_numpy()
+    else:
+        raise ValueError(f"operador desconocido en eventos_calendario: {op}")
+    if "meses" in evento:
+        activo = activo & np.isin(pd.DatetimeIndex(marcas.index).month, evento["meses"])
+    return activo
 
 
 def factor_calendario(calendario: Calendario, fecha_origen, parametros: dict) -> float:

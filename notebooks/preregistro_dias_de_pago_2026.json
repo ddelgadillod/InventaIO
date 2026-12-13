@@ -15,13 +15,34 @@
     "rama": "solo la rama intermitente; las suaves siguen con su paquete",
     "estratos": "los del paquete congelado (corte 2025-12-31)"
   },
+  "desviaciones": [
+    {
+      "id": 1,
+      "fecha": "2026-12-13",
+      "momento": "antes de subir el preregistro a MLflow, de estimar los tramos y de entrenar cualquier candidato",
+      "que": "La bodega de operación (data/processed_real/operacion_2026-09-30) no pasa la compuerta de la serie: en 2022-2025 tiene 1.809.169 registros y la huella c41fc2119ae9, frente a 1.804.732 y 82d3a820b3d9 de INV-63. Se usa una bodega de evaluación (data/processed_real/evaluacion_inv75, etapa bodega de 20_dias_de_pago.py): la serie 2022-2025 de data/processed_real, que es la de INV-63 y pasa la compuerta, más las ventas de 2026 de la bodega de operación; los productos de INV-63 con sus atributos más los nuevos de 2026; y el calendario, las sucursales y el inventario de la operación.",
+      "motivo": "conservar la compuerta preregistrada y la comparabilidad con la exploración de INV-63"
+    }
+  ],
   "rejilla": "la de la exploración de INV-63: orígenes cada 15 días hábiles anclados en el 2026-01-02",
   "particiones": {
     "purge": "una fila de entrenamiento entra solo si su ventana objetivo termina en o antes del primer origen evaluado",
     "busqueda": [
-      {"periodo": "F1", "origenes_desde": "2025-07-01", "origenes_hasta": "2025-12-31"},
-      {"periodo": "F2", "origenes_desde": "2026-01-01", "origenes_hasta": "2026-02-28"},
-      {"periodo": "F3", "origenes_desde": "2026-03-01", "origenes_hasta": "2026-05-03"}
+      {
+        "periodo": "F1",
+        "origenes_desde": "2025-07-01",
+        "origenes_hasta": "2025-12-31"
+      },
+      {
+        "periodo": "F2",
+        "origenes_desde": "2026-01-01",
+        "origenes_hasta": "2026-02-28"
+      },
+      {
+        "periodo": "F3",
+        "origenes_desde": "2026-03-01",
+        "origenes_hasta": "2026-05-03"
+      }
     ],
     "confirmacion": {
       "origenes_desde": "2026-05-18",
@@ -62,9 +83,21 @@
   },
   "regla_seleccion": "Sobre las filas de prueba de F1 a F3 juntas: se elige el candidato de menor costo entre A y B que (a) mejora el costo frente a P0 con IC95 > 0, (b) no empeora el WAPE frente a P0 (ic_alto de la mejora >= 0), (c) tiene |cobertura - 0,893| <= 0,05 y (d) en F3, el último periodo, su mejora puntual del costo frente a P0 no es negativa. Si ninguno cumple, no se adopta nada y no se corre la confirmación. La selección se registra en MLflow antes de tocar la confirmación.",
   "reglas_confirmacion": [
-    {"id": "E1", "que": "costo del elegido frente a P0 entrenado con los mismos datos", "criterio": "mejora con IC95 > 0"},
-    {"id": "E2", "que": "WAPE del q50 frente a P0", "criterio": "no peor: ic_alto de la mejora >= 0"},
-    {"id": "E3", "que": "calibración", "criterio": "|cobertura - 0,893| <= 0,05 en la rama intermitente y en cada estrato con al menos 200 filas"}
+    {
+      "id": "E1",
+      "que": "costo del elegido frente a P0 entrenado con los mismos datos",
+      "criterio": "mejora con IC95 > 0"
+    },
+    {
+      "id": "E2",
+      "que": "WAPE del q50 frente a P0",
+      "criterio": "no peor: ic_alto de la mejora >= 0"
+    },
+    {
+      "id": "E3",
+      "que": "calibración",
+      "criterio": "|cobertura - 0,893| <= 0,05 en la rama intermitente y en cada estrato con al menos 200 filas"
+    }
   ],
   "diferencia_con_inv63": "La confirmación compara con P0 (los mismos datos y la misma receta, sin el cambio) y no con el paquete congelado, para aislar el efecto de los días de pago. La comparación con el paquete congelado se reporta sin decisión; promover un paquete nuevo a producción sigue exigiendo la regla de INV-62.",
   "veredicto": "Si E1, E2 y E3 se cumplen, el cambio entra a la receta del reentrenamiento y al servicio de predicción. Si alguna falla, no entra y se documenta por qué.",
