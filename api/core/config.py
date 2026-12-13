@@ -79,6 +79,15 @@ class Settings(BaseSettings):
     RESPONSABLE_NOMBRE: str = ""
     RESPONSABLE_CORREO: str = ""
 
+    # Notificaciones push (INV-71, docs/INV-71-requerimientos.md). La clave privada VAPID viene de Parameter Store (o del
+    # .env en local: python -m push.claves); vacía, no hay push y las rutas de suscripción responden 503. El contacto
+    # de la firma es la dirección pública de la aplicación (DOMINIO, del ConfigMap) o VAPID_CONTACTO
+    VAPID_CLAVE_PRIVADA: str = ""
+    VAPID_CONTACTO: str = ""
+    DOMINIO: str = ""
+    PUSH_TTL_S: int = 43200                # cuánto guarda el servicio de push una notificación sin entregar
+    PUSH_TIMEOUT_S: float = 10
+
     # INV-34 (B17): el commit con que se construyó la imagen (ARG del Dockerfile, que llena images.yml).
     # Vacío fuera de la imagen publicada
     INVENTAIO_COMMIT: str = ""

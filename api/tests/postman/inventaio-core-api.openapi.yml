@@ -2206,6 +2206,91 @@ paths:
                 $ref: '#/components/schemas/Marcadas'
       security:
       - HTTPBearer: []
+  /api/push/clave:
+    get:
+      tags:
+      - Notificaciones push
+      summary: La clave pública para suscribirse
+      operationId: clave_api_push_clave_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClavePublica'
+        '503':
+          description: Las notificaciones push no están configuradas en este ambiente
+      security:
+      - HTTPBearer: []
+  /api/push/suscripciones:
+    get:
+      tags:
+      - Notificaciones push
+      summary: Cuántos dispositivos míos reciben notificaciones
+      operationId: mis_dispositivos_api_push_suscripciones_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispositivos'
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - Notificaciones push
+      summary: Recibir notificaciones en este dispositivo
+      description: Guarda la suscripción del navegador (la misma dirección se actualiza y pasa a quien la guarda). Solo se
+        aceptan direcciones de los servicios de push conocidos (422 si no).
+      operationId: suscribir_api_push_suscripciones_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuscripcionNueva'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispositivos'
+        '503':
+          description: Las notificaciones push no están configuradas en este ambiente
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+    delete:
+      tags:
+      - Notificaciones push
+      summary: Dejar de recibir notificaciones en este dispositivo
+      description: Borra la suscripción propia con esa dirección; si no existe, no pasa nada.
+      operationId: dar_de_baja_api_push_suscripciones_delete
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuscripcionBaja'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
   /api/health:
     get:
       tags:
@@ -3050,6 +3135,33 @@ components:
       - items
       - total
       title: CategoriaList
+    ClavePublica:
+      properties:
+        clave_publica:
+          type: string
+          title: Clave Publica
+          description: La clave pública VAPID (applicationServerKey), en base64url
+      type: object
+      required:
+      - clave_publica
+      title: ClavePublica
+    ClavesNavegador:
+      properties:
+        p256dh:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: P256Dh
+        auth:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Auth
+      type: object
+      required:
+      - p256dh
+      - auth
+      title: ClavesNavegador
     ComparativaPeriodo:
       properties:
         periodo_actual:
@@ -3247,6 +3359,16 @@ components:
       - llega_tarde
       - motivo
       title: DetalleCompra
+    Dispositivos:
+      properties:
+        dispositivos:
+          type: integer
+          title: Dispositivos
+          description: Cuántos dispositivos del usuario reciben notificaciones
+      type: object
+      required:
+      - dispositivos
+      title: Dispositivos
     DistribucionCategorias:
       properties:
         items:
@@ -5282,6 +5404,38 @@ components:
       - items
       - total
       title: SucursalList
+    SuscripcionBaja:
+      properties:
+        endpoint:
+          type: string
+          maxLength: 1000
+          title: Endpoint
+      additionalProperties: false
+      type: object
+      required:
+      - endpoint
+      title: SuscripcionBaja
+    SuscripcionNueva:
+      properties:
+        endpoint:
+          type: string
+          maxLength: 1000
+          title: Endpoint
+          description: La dirección que da el servicio de push del navegador
+        keys:
+          $ref: '#/components/schemas/ClavesNavegador'
+        expirationTime:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Expirationtime
+          description: La manda el navegador; no se usa
+      additionalProperties: false
+      type: object
+      required:
+      - endpoint
+      - keys
+      title: SuscripcionNueva
     TendenciaPunto:
       properties:
         fecha:

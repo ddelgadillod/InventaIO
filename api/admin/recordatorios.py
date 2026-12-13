@@ -3,8 +3,9 @@ InventAI/o — Recordatorios del gerente (INV-39, H4b): POST /api/admin/recordat
 
 Una notificación por destinatario activo: una persona, los usuarios de una ubicación (sus administradores) o todos
 los usuarios activos menos quien envía. Llegan a la campana de notificaciones de cada uno (notificaciones/router.py).
+INV-71: además, por push a los dispositivos suscritos de cada destinatario, en segundo plano (el gerente no espera).
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from auth.dependencies import require_role
@@ -12,6 +13,7 @@ from core.database import get_db
 from core.ubicaciones import cargar_ubicaciones
 from models.notificacion import Notificacion
 from models.usuario import Usuario
+from push.servicio import notificar_recordatorio
 from schemas.notificaciones import RecordatorioCrear, RecordatorioEnviado
 
 router = APIRouter(prefix="/api/admin", tags=["Administración"])
@@ -38,10 +40,11 @@ def destinatarios(db: Session, body: RecordatorioCrear, remitente: Usuario) -> l
              summary="Enviar un recordatorio (solo gerente)",
              description=("Crea una notificación para cada destinatario activo: una persona, los usuarios de una "
                           "ubicación o todos menos quien envía. `enlace` lleva a una página de la aplicación."))
-def enviar_recordatorio(body: RecordatorioCrear, gerente: Usuario = Depends(require_role(["gerente"])),
-                        db: Session = Depends(get_db)):
+def enviar_recordatorio(body: RecordatorioCrear, segundo_plano: BackgroundTasks,
+                        gerente: Usuario = Depends(require_role(["gerente"])), db: Session = Depends(get_db)):
     para = destinatarios(db, body, gerente)
     db.add_all([Notificacion(id_destinatario=u.id, id_remitente=gerente.id, titulo=body.titulo, mensaje=body.mensaje,
                              enlace=body.enlace) for u in para])
     db.commit()
+    segundo_plano.add_task(notificar_recordatorio, [u.id for u in para], body.titulo, body.mensaje, body.enlace)
     return RecordatorioEnviado(enviados=len(para))

@@ -273,6 +273,19 @@ CREATE TABLE IF NOT EXISTS app.mensajes_chat (
 CREATE INDEX IF NOT EXISTS idx_mensajes_chat_conversacion ON app.mensajes_chat(id_conversacion, id);
 CREATE INDEX IF NOT EXISTS idx_mensajes_chat_fecha ON app.mensajes_chat(creado_en);
 
+-- INV-71: una suscripción push por dispositivo (Web Push). La dirección la da el servicio de push del navegador y es
+-- única: si otra persona entra en el mismo navegador y se suscribe, la suscripción pasa a ella
+CREATE TABLE IF NOT EXISTS app.suscripciones_push (
+    id              SERIAL PRIMARY KEY,
+    id_usuario      INTEGER NOT NULL REFERENCES app.usuarios(id),
+    endpoint        VARCHAR(1000) NOT NULL UNIQUE,
+    p256dh          VARCHAR(200) NOT NULL,
+    auth            VARCHAR(100) NOT NULL,
+    creada_en       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    ultimo_envio    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_suscripciones_push_usuario ON app.suscripciones_push(id_usuario);
+
 -- ============================================================
 -- ÍNDICES OPTIMIZADOS
 -- ============================================================
