@@ -7,6 +7,9 @@ docs/INV-30-requerimientos.md). Corta a los CHAT_TIMEOUT_S con un evento
 `error` `tiempo_agotado` y, si el cliente se va, cierra el flujo del agente,
 que corta la generación. GET /api/chat/health: el estado del agente (X7).
 Decisiones en docs/INV-36-requerimientos.md.
+INV-37: si el usuario guarda sus conversaciones, al terminar el flujo con éxito
+se guardan la pregunta y la respuesta, y el id de la conversación va en
+X-Conversacion-Id (docs/INV-37-requerimientos.md). El registro sigue sin texto.
 """
 import asyncio
 import logging
@@ -15,6 +18,7 @@ import time
 import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
@@ -25,6 +29,7 @@ from chat.concurrencia import get_limitador
 from chat.sse import Reenvio, evento
 from core.config import get_settings
 from core.database import get_db
+from historial.repositorio import HistorialPostgres, get_historial
 from models.usuario import Usuario
 from schemas.chat import PeticionChat, SaludChat
 
@@ -91,6 +96,7 @@ async def mensaje(
     peticion: PeticionChat,
     auth: tuple = Depends(usuario_chat),
     x_request_id: str | None = Header(None),
+    historial: HistorialPostgres = Depends(get_historial),
 ):
     usuario, payload, token = auth
     s = get_settings()
@@ -103,6 +109,8 @@ async def mensaje(
         _registrar(registro, "rechazado", 401, inicio)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "El token vence antes de terminar la respuesta: renuévelo",
                             headers={"WWW-Authenticate": "Bearer"})
+    # INV-37: antes de tomar el cupo, para no retenerlo mientras se consulta el historial
+    destino = await _conversacion_destino(historial, usuario.id, peticion.conversacion_id, request_id)
     limitador = get_limitador()
     try:
         limitador.reservar(usuario.id)
@@ -110,14 +118,15 @@ async def mensaje(
         _registrar(registro, "rechazado", exc.status_code, inicio)
         raise
     try:
-        flujo = await get_cliente_agente().abrir(peticion.model_dump(), f"Bearer {token}", request_id)
+        flujo = await get_cliente_agente().abrir(peticion.model_dump(mode="json", exclude={"conversacion_id"}),
+                                                 f"Bearer {token}", request_id)
     except HTTPException as exc:
         limitador.liberar(usuario.id)
         _registrar(registro, "error", exc.status_code, inicio)
         raise
 
     async def reenviar():
-        reenvio, resultado = Reenvio(), "interrumpido"
+        reenvio, resultado = Reenvio(capturar=destino is not None), "interrumpido"
         try:
             for bloque in reenvio.recibir(flujo.primero):
                 yield bloque
@@ -150,20 +159,54 @@ async def mensaje(
         finally:
             await flujo.cerrar()
             limitador.liberar(usuario.id)
-            _registrar(registro, resultado, reenvio.codigo_error or 200, inicio, reenvio)
+            guardado = False
+            if resultado == "ok" and destino is not None:
+                guardado = await _guardar_turno(historial, usuario.id, destino, peticion.mensajes[-1].texto,
+                                                reenvio, request_id)
+            _registrar(registro, resultado, reenvio.codigo_error or 200, inicio, reenvio, guardado)
 
-    return RespuestaSSE(reenviar(), headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no",
-                                             "X-Request-Id": request_id})
+    cabeceras = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Request-Id": request_id}
+    if destino is not None:
+        cabeceras["X-Conversacion-Id"] = str(destino)
+    return RespuestaSSE(reenviar(), headers=cabeceras)
 
 
-def _registrar(registro: dict, resultado: str, codigo, inicio: float, reenvio: Reenvio | None = None) -> None:
+async def _conversacion_destino(historial: HistorialPostgres, id_usuario: int, pedida: uuid.UUID | None,
+                                request_id: str) -> uuid.UUID | None:
+    """INV-37: dónde se guarda este turno. None si el usuario no guarda sus conversaciones. La pedida, si es suya; si
+    no es suya o no existe, una nueva. Si el historial no responde, el chat sigue sin guardar."""
+    try:
+        if not await run_in_threadpool(historial.acepto, id_usuario):
+            return None
+        if pedida is not None and await run_in_threadpool(historial.es_suya, id_usuario, pedida):
+            return pedida
+        return uuid.uuid4()
+    except Exception as e:  # noqa: BLE001 -- el chat no depende del historial
+        log.warning("chat request_id=%s no se pudo consultar el historial (%s): el turno no se guarda",
+                    request_id, type(e).__name__)
+        return None
+
+
+async def _guardar_turno(historial: HistorialPostgres, id_usuario: int, destino: uuid.UUID, pregunta: str,
+                         reenvio: Reenvio, request_id: str) -> bool:
+    try:
+        await run_in_threadpool(historial.guardar_turno, id_usuario, destino, pregunta, reenvio.texto,
+                                reenvio.bloques, reenvio.respaldo)
+        return True
+    except Exception as e:  # noqa: BLE001 -- la respuesta ya llegó: se registra sin texto y se sigue
+        log.warning("chat request_id=%s no se pudo guardar el turno (%s)", request_id, type(e).__name__)
+        return False
+
+
+def _registrar(registro: dict, resultado: str, codigo, inicio: float, reenvio: Reenvio | None = None,
+               guardado: bool = False) -> None:
     done = reenvio.done if reenvio else {}
     log.info("chat request_id=%s usuario_id=%s rol=%s resultado=%s codigo=%s ms=%d eventos=%d tokens_prompt=%s "
-             "tokens_respuesta=%s ms_modelo=%s ms_herramientas=%s rondas=%s",
+             "tokens_respuesta=%s ms_modelo=%s ms_herramientas=%s rondas=%s guardado=%s",
              registro["request_id"], registro["usuario_id"], registro["rol"], resultado, codigo,
              (time.monotonic() - inicio) * 1000, reenvio.eventos if reenvio else 0, done.get("tokens_prompt", "-"),
              done.get("tokens_respuesta", "-"), done.get("ms_modelo", "-"), done.get("ms_herramientas", "-"),
-             done.get("rondas", "-"))
+             done.get("rondas", "-"), "sí" if guardado else "no")
 
 
 @router.get(

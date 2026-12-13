@@ -69,6 +69,16 @@ class Settings(BaseSettings):
     CHAT_MAX_CARACTERES_MENSAJE: int = 2000
     CHAT_MAX_CARACTERES_TOTAL: int = 16000
 
+    # Historial de conversaciones (INV-37, docs/INV-37-requerimientos.md): solo con el consentimiento del usuario
+    # (Ley 1581). Los datos del responsable del tratamiento no van al repositorio público: vienen de la configuración
+    # de cada ambiente (.env en local, Parameter Store en AWS); vacíos, el aviso muestra «pendiente»
+    HISTORIAL_RETENCION_DIAS: int = 90
+    HISTORIAL_VERSION_AVISO: str = "2026-12-12"
+    HISTORIAL_BORRADO_HORAS: float = 24    # cada cuánto corre el borrado por plazo (y una vez al arrancar)
+    HISTORIAL_BORRADO_AUTOMATICO: bool = True
+    RESPONSABLE_NOMBRE: str = ""
+    RESPONSABLE_CORREO: str = ""
+
     # INV-34 (B17): el commit con que se construyó la imagen (ARG del Dockerfile, que llena images.yml).
     # Vacío fuera de la imagen publicada
     INVENTAIO_COMMIT: str = ""
