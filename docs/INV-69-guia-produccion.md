@@ -112,6 +112,14 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
   sudo AMBIENTE=produccion bash /opt/inventaio/repo/despliegue/preparar_k3s.sh
   ```
 
+**El resumen diario de alertas por push** (INV-71) lo envía `scripts/push_resumen.sh` de lunes a sábado a las 13:15 de Bogotá, cuando producción acaba de encender. Corre `python -m push.resumen` en el pod del Core API: a cada persona con las notificaciones activas y alertas críticas en su alcance le llega «Tienes N alertas críticas en …»; sin críticas, no se envía nada. La clave VAPID la genera el primer despliegue de una versión con INV-71 y la guarda en `/inventaio/produccion/vapid-privada`; no hay que crearla a mano. El temporizador se instala como el del lote: con `preparar_k3s.sh` (las mismas dos líneas de arriba) o a mano: `git -C /opt/inventaio/repo pull --ff-only && sudo install -m 644 /opt/inventaio/repo/despliegue/systemd/inventaio-push-resumen.{service,timer} /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now inventaio-push-resumen.timer`.
+- Próxima corrida: `systemctl list-timers inventaio-push-resumen.timer`.
+- Qué hizo: `journalctl -u inventaio-push-resumen` (solo conteos, nunca el texto).
+- A mano, con la versión desplegada (también en staging, donde no hay temporizador; en domingo, con `--forzar`). La lectura del tag va dentro de las comillas simples, porque `estado/` solo la lee ec2-user:
+  ```bash
+  sudo -u ec2-user env HOME=/home/ec2-user bash -c 'bash /opt/inventaio/versiones/$(cat /opt/inventaio/estado/actual)/scripts/push_resumen.sh --forzar'
+  ```
+
 **Probar la restauración** (caso de prueba «Restauración»). Se restaura la RDS en una instancia aparte y se comparan las huellas. Cuesta unos centavos por hora.
 
 1. **La copia**, en CloudShell. Tarda unos 15 minutos:
