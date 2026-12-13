@@ -29,7 +29,7 @@ atender lo crítico sin abrir la aplicación.
 | **El service worker no atiende el evento push.** `frontend/src/sw.js` solo escucha mensajes de la aplicación (el comentario del Planning decía lo contrario) | Hay que agregar la notificación y el toque que abre la aplicación |
 | **El Core API no tiene salida a internet.** Las reglas de red del clúster solo dejan salir a Caddy y al agente; Caddy sale al 443 con los rangos privados y los metadatos de la máquina excluidos | Se le abre lo mismo al Core API, solo el 443, como decisión de seguridad registrada |
 | **El resumen de alertas por alcance ya existe** (`GET /api/alertas/resumen`, con los permisos de cada rol) | El conteo de cada usuario sale del mismo cálculo |
-| **No hay biblioteca de push** en el Core API | Dependencia nueva: `pywebpush` (con `py-vapid` y `http-ece`), revisada por pip-audit |
+| **No hay biblioteca de push** en el Core API | El envío se arma con `http-ece` (el cifrado) y lo que ya está: `httpx` y `PyJWT` (la firma VAPID). `pywebpush` se descartó al programar (12-dic): trae `requests` y `aiohttp`, que el Core API no usa. Dependencias nuevas: `http-ece` y `cryptography` (con `cffi` y `pycparser`), revisadas por pip-audit |
 | **El contenido de un push va cifrado de punta a punta** (RFC 8291): los servicios de Google, Mozilla y Apple no pueden leerlo, pero se ve en la pantalla del celular | Se acepta el conteo y el texto del gerente, sin nombres de productos |
 | **En iPhone, Web Push solo funciona con la aplicación instalada** (iOS 16.4 o posterior); en Android funciona en Chrome | La verificación en un celular real la hace el usuario con la aplicación instalada |
 
@@ -64,7 +64,7 @@ dispositivo; un usuario puede tener varias.
 | `GET /api/push/suscripciones` | Cuántos dispositivos tiene suscritos el usuario |
 | Recordatorios (`POST /api/admin/recordatorios`) | Después de crear las notificaciones, envía el push a los destinatarios suscritos, en segundo plano: el gerente no espera |
 | `python -m push.resumen` | El resumen del día: el conteo de alertas críticas del alcance de cada usuario suscrito, con el mismo cálculo de `/api/alertas/resumen`. Envía solo si hay críticas |
-| `push/envio.py` | Envía con `pywebpush`, con un tiempo máximo por envío; borra las suscripciones vencidas (404 o 410) y registra los conteos, sin el texto |
+| `push/envio.py` | Cifra el contenido para cada navegador (RFC 8291), lo firma con la clave VAPID (RFC 8292) y lo envía con un tiempo máximo; solo a los servicios de push de Google, Mozilla, Apple y Microsoft. Borra las suscripciones vencidas (404 o 410) y registra los conteos, sin el texto |
 
 Sin las claves VAPID configuradas, las rutas de suscripción responden 503 y no se envía nada: el resto funciona igual.
 

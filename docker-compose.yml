@@ -55,6 +55,9 @@ services:
         # INV-37: el responsable del aviso de privacidad del historial de Vera; los valores van en .env, nunca aquí
         RESPONSABLE_NOMBRE: ${RESPONSABLE_NOMBRE:-}
         RESPONSABLE_CORREO: ${RESPONSABLE_CORREO:-}
+        # INV-71: notificaciones push. La clave privada va en .env (la genera `python -m push.claves`); vacía, no hay push
+        VAPID_CLAVE_PRIVADA: ${VAPID_CLAVE_PRIVADA:-}
+        VAPID_CONTACTO: ${VAPID_CONTACTO:-}
       depends_on:
         postgres:
           condition: service_healthy

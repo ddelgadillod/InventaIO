@@ -24,6 +24,7 @@ from ml.calibracion import router as calibracion_router
 from ml.prediccion import router as prediccion_router
 from ml.router import router as ml_router
 from notificaciones.router import router as notificaciones_router
+from push.router import router as push_router
 from reportes.router import router as reportes_router
 
 
@@ -89,6 +90,7 @@ app.include_router(admin_router)
 # INV-39 (H4b): los recordatorios del gerente y las notificaciones de cada persona
 app.include_router(recordatorios_router)
 app.include_router(notificaciones_router)
+app.include_router(push_router)
 
 
 @app.get("/api/health", tags=["Health"])
