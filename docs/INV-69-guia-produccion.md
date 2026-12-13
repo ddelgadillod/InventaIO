@@ -78,12 +78,22 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
   Vuelve al tag anterior y corre el humo.
 - **La salida completa** de cada despliegue queda en Session Manager → Run Command → historial. El registro público de GitHub solo muestra el resultado.
 
+**Antes de la primera versión con INV-37** (historial de conversaciones con Vera), en CloudShell:
+- **El responsable del aviso de privacidad**, en los dos ambientes. Son datos personales, así que no van al repositorio; `desplegar.sh` los pasa a la aplicación. Sin ellos, el aviso dice «pendiente».
+  ```bash
+  for amb in staging produccion; do
+    aws ssm put-parameter --region us-east-2 --type String --name /inventaio/$amb/responsable-nombre --value '<nombre>'
+    aws ssm put-parameter --region us-east-2 --type String --name /inventaio/$amb/responsable-correo --value '<correo>'
+  done
+  ```
+- **La regla de vencimiento de las copias semanales** (`infra/produccion/bd.tf`). El bucket no lo crea OpenTofu: antes del apply, ver si ya tiene reglas, porque el recurso las reemplaza. Con `aws s3api get-bucket-lifecycle-configuration --bucket <bucket>`, la respuesta `NoSuchLifecycleConfiguration` indica que no tiene ninguna.
+
 ## 3. Copias y restauración
 
 | Copia | Dónde | Cuánto dura | Cómo se repone |
 | --- | --- | --- | --- |
 | Automática de RDS | RDS, cada día de 2:00 a 2:30 | 7 días, a cualquier minuto | Restauración a un punto en el tiempo, a una instancia nueva |
-| Semanal | `s3://<bucket>/volcados/produccion-semanal-<fecha>/`, cifrada; dw y app | Hasta que se borre | `restaurar_staging.sh --recargar produccion-semanal-<fecha>`, en la máquina |
+| Semanal | `s3://<bucket>/volcados/produccion-semanal-<fecha>/`, cifrada; dw y app | 90 días (INV-37: el app lleva el historial de Vera) | `restaurar_staging.sh --recargar produccion-semanal-<fecha>`, en la máquina |
 | Disco de la máquina | Instantánea diaria a las 22:30 | 7 días | Una máquina nueva desde la instantánea |
 
 **La copia semanal** la hace `scripts/bd/copia_semanal.sh` los domingos a las 3:00 de Bogotá, con el temporizador que instala el primer arranque. Con el horario, la máquina está apagada a esa hora y la copia corre al encender el lunes, porque el temporizador recupera las corridas perdidas.
