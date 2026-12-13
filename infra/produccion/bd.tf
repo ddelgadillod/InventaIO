@@ -142,3 +142,31 @@ resource "aws_cloudwatch_metric_alarm" "bodega" {
   alarm_actions       = [module.ambiente.tema_avisos]
   ok_actions          = [module.ambiente.tema_avisos]
 }
+
+# ── Vencimiento de las copias semanales (INV-37) ────
+# Las copias semanales (scripts/bd/copia_semanal.sh) llevan las tablas de la aplicación, también el historial de Vera:
+# vencen a los 90 días para que una conversación borrada no quede para siempre en S3 (docs/INV-37-requerimientos.md,
+# sección 5). Solo el prefijo de las semanales de producción: la restauración inicial (que usa la máquina de tareas),
+# los lotes de predicciones y los volcados de staging no se tocan. Si el bucket guarda versiones, las anteriores se van
+# al día siguiente. El bucket no lo crea OpenTofu: si ya tenía reglas de ciclo de vida, este recurso las reemplaza
+# (revisar antes del apply: aws s3api get-bucket-lifecycle-configuration --bucket <bucket>)
+resource "aws_s3_bucket_lifecycle_configuration" "copias_semanales" {
+  bucket = var.bucket_volcados
+
+  rule {
+    id     = "copias-semanales-90-dias"
+    status = "Enabled"
+
+    filter {
+      prefix = "volcados/produccion-semanal-"
+    }
+
+    expiration {
+      days = 90
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+  }
+}

@@ -131,10 +131,20 @@ preparar_cluster() {
         || fallar "no se pudo crear el ConfigMap del esquema"
 }
 
+# literal <clave> <valor>: una entrada de `literals` entre comillas, con las comillas y las barras del valor escapadas
+literal() {
+    local valor=${2//\\/\\\\}
+    printf '      - "%s=%s"\n' "$1" "${valor//\"/\\\"}"
+}
+
 # render <tag>: la kustomization del ambiente con las imágenes del tag y lo que sale de Parameter Store
 render() {
-    local tag=$1 dir=$BASE/versiones/$1 dominio rds servicio
+    local tag=$1 dir=$BASE/versiones/$1 dominio rds servicio responsable_nombre responsable_correo
     dominio=$(param dominio-origen)
+    # INV-37: el responsable del aviso de privacidad del historial de Vera. Son datos personales y no van al
+    # repositorio; sin los parámetros, el aviso dice «pendiente»
+    responsable_nombre=$(param responsable-nombre)
+    responsable_correo=$(param responsable-correo)
     [[ -n $dominio ]] || fallar "falta /inventaio/$AMBIENTE/dominio-origen en Parameter Store"
     mkdir -p "$dir/render"
     {
@@ -152,6 +162,8 @@ render() {
         echo "    behavior: merge"
         echo "    literals:"
         echo "      - DOMINIO=$dominio"
+        [[ -n $responsable_nombre ]] && literal RESPONSABLE_NOMBRE "$responsable_nombre"
+        [[ -n $responsable_correo ]] && literal RESPONSABLE_CORREO "$responsable_correo"
         if [[ $AMBIENTE == produccion ]]; then
             rds=$(param rds-endpoint)
             [[ -n $rds ]] || fallar "falta /inventaio/produccion/rds-endpoint en Parameter Store"

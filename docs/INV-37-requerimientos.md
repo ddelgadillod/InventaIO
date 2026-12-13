@@ -109,6 +109,10 @@ Fuera de alcance: búsqueda dentro del historial, compartir conversaciones y usa
 El bucket no lo crea OpenTofu: si ya tiene reglas de ciclo de vida, el apply las reemplaza. Antes de aplicar, revisar con
 `aws s3api get-bucket-lifecycle-configuration --bucket <bucket>`.
 
+El responsable del aviso llega a la aplicación por `scripts/desplegar.sh`: lee `/inventaio/<ambiente>/responsable-nombre` y
+`/inventaio/<ambiente>/responsable-correo` de Parameter Store (tipo String) y los agrega al ConfigMap `inventaio-config`
+como `RESPONSABLE_NOMBRE` y `RESPONSABLE_CORREO`. Los crea el usuario en CloudShell (guía de producción, sección 2).
+
 ## 6. Criterios de aceptación
 
 | Criterio | Cómo se cumple |
