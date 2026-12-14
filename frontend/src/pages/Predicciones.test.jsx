@@ -161,8 +161,8 @@ describe('Predicciones (INV-26)', () => {
     expect(screen.getByText(/El pronóstico cubre del 19 feb 2026 al 5 mar 2026: antes hay 42 días hábiles sin datos de ventas\./))
       .toBeInTheDocument()
     expect(screen.queryByText(/y el pronóstico la sigue/)).not.toBeInTheDocument()
-    expect(screen.getByText(/Features al 31 dic 2025 · Pronóstico desde el 18 feb 2026 · Modelo entrenado el 25 sep 2026/))
-      .toBeInTheDocument()
+    expect(screen.getByText('Pronóstico de los 15 días hábiles desde el 18 feb 2026 (19 feb 2026 al 5 mar 2026) · '
+      + 'Ventas cargadas hasta el 31 dic 2025 · Modelo entrenado el 25 sep 2026')).toBeInTheDocument()
     expect(screen.queryByText(/fuera de lo medido/)).not.toBeInTheDocument()
   })
 

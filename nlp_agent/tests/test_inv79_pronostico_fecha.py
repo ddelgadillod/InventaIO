@@ -185,3 +185,39 @@ def test_grafica_en_cero_no_se_manda():
     cero = grafico("barras", "x", [("v", "V")], [{"x": "a", "v": 0}, {"x": "b", "v": None}])
     assert "grafico" not in tabla("T", [], [], 0, grafico=cero)
     assert "grafico" in tabla("T", [], [], 0, grafico=grafico("barras", "x", [("v", "V")], [{"x": "a", "v": 0.4}]))
+
+
+async def test_con_el_piso_de_temporada_lo_dice_y_no_avisa(ctx, monkeypatch):
+    """INV-81: el servicio aplica el piso (`piso_temporada`): Vera lo explica y ya no dice que el modelo ignora la temporada."""
+    _con_pronostico(monkeypatch, 700.0, 685.0)
+    from tests import core_falso
+    previo = core_falso._prediccion_con_fecha
+
+    def con_piso(cuerpo, pid, codigo, sucursal, q50):
+        r = previo(cuerpo, pid, codigo, sucursal, q50)
+        return core_falso.httpx.Response(r.status_code, json={**r.json(), "piso_temporada": 700.0, "venta_anio_anterior": 685.0})
+    monkeypatch.setattr(core_falso, "_prediccion_con_fecha", con_piso)
+    h = POR_NOMBRE["pronosticar_demanda"]
+    r = await h.ejecutar(ctx, h.validar({"producto": "huevos", "sucursal": "GLORIETA", "desde": "16 de diciembre",
+                                         "hasta": "24 de diciembre"}))
+    m = r.para_modelo
+    assert "aviso_temporada" not in m and "producto de temporada" in m["nota_temporada"] and "GLORIETA" in m["nota_temporada"]
+    assert r.data["tarjetas"][-1]["detalle"].endswith("el pronóstico usa la temporada")
+
+
+async def test_usa_la_venta_del_anio_anterior_del_servicio(ctx, core_api, monkeypatch):
+    """INV-81: sin rango, la cifra del año anterior es la del servicio (364 días antes), la misma con que armó el piso."""
+    _con_pronostico(monkeypatch, 700.0, 999.0)
+    from tests import core_falso
+    previo = core_falso._prediccion_con_fecha
+
+    def con_piso(cuerpo, pid, codigo, sucursal, q50):
+        r = previo(cuerpo, pid, codigo, sucursal, q50)
+        return core_falso.httpx.Response(r.status_code, json={**r.json(), "piso_temporada": 700.0, "venta_anio_anterior": 687.0})
+    monkeypatch.setattr(core_falso, "_prediccion_con_fecha", con_piso)
+    antes = len([p for p in core_api.peticiones if p.url.path == "/api/reportes/ventas"])
+    h = POR_NOMBRE["pronosticar_demanda"]
+    r = await h.ejecutar(ctx, h.validar({"producto": "huevos", "sucursal": "GLORIETA", "desde": "16 de diciembre"}))
+    anterior = r.para_modelo["mismo_periodo_anio_anterior"]["GLORIETA"]
+    assert anterior["vendido"] == "687 unidades" and anterior["periodo"].startswith("17 dic")
+    assert len([p for p in core_api.peticiones if p.url.path == "/api/reportes/ventas"]) == antes

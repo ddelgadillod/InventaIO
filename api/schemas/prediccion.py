@@ -77,3 +77,7 @@ class PrediccionResponse(BaseModel):
     fuera_de_lo_medido: bool | None = Field(None, description="Más de 90 días hábiles sin datos: fuera de lo que cubrió la medición del desfase (INV-62).")
     ventas_reales_ventana: float | None = Field(None, description="Lo vendido en la ventana, solo si está entera en la historia (INV-79).")
     rango: RangoPronostico | None = Field(None, description="Solo con fecha_fin (INV-79).")
+    venta_anio_anterior: float | None = Field(
+        None, description="Lo vendido en las mismas fechas un año antes, si el producto es estacional (INV-81).")
+    piso_temporada: float | None = Field(
+        None, description="Piso de temporada aplicado: el pronóstico no baja de la venta del año anterior ajustada (INV-81).")

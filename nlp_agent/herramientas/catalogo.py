@@ -648,8 +648,9 @@ class PronosticarDemanda(Herramienta):
     @staticmethod
     async def _anio_anterior(ctx: Contexto, prod: Producto, hechas: list[tuple[str, dict]]) -> dict[str, dict]:
         """INV-79 (productos de temporada): lo vendido en las mismas fechas del año anterior, por sucursal, para el periodo
-        que se pronostica (el rango pedido o la ventana). El modelo no usa calendario: una galleta de Navidad sin
-        ventas desde junio da 0 en diciembre aunque el año anterior vendiera cientos."""
+        que se pronostica (el rango pedido o la ventana). Sin el piso de temporada (INV-81), una galleta de Navidad sin
+        ventas desde junio daba 0 en diciembre aunque el año anterior vendiera cientos; con él, el servicio devuelve
+        `piso_temporada` y el pronóstico no baja de esa venta."""
         salida = {}
         for tienda, d in hechas:
             rango = d.get("rango") or {}
@@ -659,6 +660,17 @@ class PronosticarDemanda(Herramienta):
                 desde, hasta = d["ventana_desde"], d["ventana_hasta"]
             else:
                 desde, hasta = (x.isoformat() for x in ventana_habil(d["fecha_features"]))
+            pronostico = rango.get("prediccion_q50_aproximada", d["prediccion_q50"]) if rango else d["prediccion_q50"]
+            if not rango and d.get("venta_anio_anterior") is not None:
+                # INV-81: el servicio ya midió el año anterior de la ventana (364 días antes, mismo día de la semana) y con
+                # eso armó el piso; se usa la misma cifra para no dar dos «año anterior» distintos en una respuesta
+                a = date.fromisoformat(str(desde)[:10]) - timedelta(days=364)
+                b = date.fromisoformat(str(hasta)[:10]) - timedelta(days=364)
+                vendido = float(d["venta_anio_anterior"])
+                salida[tienda] = {"desde": a.isoformat(), "hasta": b.isoformat(), "vendido": vendido, "pronostico": pronostico,
+                                  "aviso": vendido > 0 and pronostico < UMBRAL_TEMPORADA * vendido,
+                                  "piso": d.get("piso_temporada") is not None}
+                continue
             a, b = _un_anio_antes(date.fromisoformat(str(desde)[:10])), _un_anio_antes(date.fromisoformat(str(hasta)[:10]))
             try:
                 v = await ctx.get("/api/reportes/ventas", producto=prod.codigo, sucursal_id=(await ctx.sucursal(tienda)).id,
@@ -668,7 +680,8 @@ class PronosticarDemanda(Herramienta):
             pronostico = rango.get("prediccion_q50_aproximada", d["prediccion_q50"]) if rango else d["prediccion_q50"]
             vendido = v["total_cantidad"]
             salida[tienda] = {"desde": a.isoformat(), "hasta": b.isoformat(), "vendido": vendido, "pronostico": pronostico,
-                              "aviso": vendido > 0 and pronostico < UMBRAL_TEMPORADA * vendido}
+                              "aviso": vendido > 0 and pronostico < UMBRAL_TEMPORADA * vendido,
+                              "piso": d.get("piso_temporada") is not None}
         return salida
 
     @staticmethod
@@ -681,6 +694,10 @@ class PronosticarDemanda(Herramienta):
         m["mismo_periodo_anio_anterior"] = {t: {"periodo": rango_corto(a["desde"], a["hasta"]),
                                                 "vendido": texto_cantidad(a["vendido"], kg)} for t, a in anterior.items()}
         con_aviso = [t for t, a in anterior.items() if a["aviso"]]
+        con_piso = [t for t, a in anterior.items() if a.get("piso")]
+        if con_piso:
+            m["nota_temporada"] = (f"En {', '.join(con_piso)} es un producto de temporada: el pronóstico no baja de lo vendido "
+                                   "en las mismas fechas del año anterior, ajustado por el crecimiento del negocio. Dilo.")
         if con_aviso:
             m["aviso_temporada"] = (f"En {', '.join(con_aviso)} el pronóstico queda muy por debajo de lo vendido en las mismas "
                                     "fechas del año anterior: el modelo no tiene en cuenta la temporada. Dilo y da lo "
@@ -689,7 +706,8 @@ class PronosticarDemanda(Herramienta):
         periodo = next(iter(anterior.values()))
         data.setdefault("tarjetas", []).append(tarjeta(
             "Mismo periodo del año pasado", texto_cantidad(total, kg),
-            f"{rango_corto(periodo['desde'], periodo['hasta'])}" + (" · el modelo no considera la temporada" if con_aviso else ""),
+            f"{rango_corto(periodo['desde'], periodo['hasta'])}" + (" · el modelo no considera la temporada" if con_aviso else
+                                                                    " · el pronóstico usa la temporada" if con_piso else ""),
             tono="atencion" if con_aviso else "neutro"))
         for fila in data["filas"]:
             if (a := anterior.get(fila.get("sucursal"))) is not None:

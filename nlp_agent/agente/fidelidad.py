@@ -13,7 +13,9 @@ lo que se mide es lo que el agente revisa antes de responder. Tres reglas:
 - **El total (Z4b, C4 e I8):** si un resultado trae `total` mayor que lo que mostró, la respuesta debe decir el
   total («147 productos críticos; estos son los 10 primeros»).
 - **La fecha (Z2):** si la respuesta usa datos, debe decir su fecha. No pide reintento: el bucle agrega el cierre
-  fijo («Datos al 31 de diciembre de 2025.»).
+  fijo («Datos al 31 de diciembre de 2025.»). INV-81: si un pronóstico parte después de las ventas cargadas, el cierre
+  dice su periodo y hasta cuándo hay ventas («Pronóstico de los 15 días hábiles desde el 13 de diciembre (14 al 28 de
+  diciembre). Ventas cargadas hasta el 30 de septiembre de 2026.»).
 
 Las dos primeras piden un reintento con lo que hay que corregir (`Verificacion.correccion`).
 
@@ -45,6 +47,7 @@ from typing import Any
 
 NUMERO = re.compile(r"(?<![\w.,])\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?(?![\w])|(?<![\w.,])\d+(?:[.,]\d+)?(?![\w])")
 UMBRAL_CONTEO = 10
+HORIZONTE_PRONOSTICO = 15                  # días hábiles de la ventana del pronóstico (Nivel 1)
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre")
 
@@ -254,6 +257,29 @@ def escrita(fecha: str) -> str:
     return f"{d.day} de {MESES[d.month - 1]} de {d.year}"
 
 
+def pronostico_con_desfase(resultados: list[Any]) -> dict | None:
+    """INV-81: el primer pronóstico que parte de una fecha posterior a las ventas cargadas (`fecha_operacion` del
+    servicio de INV-62 después de `fecha_dato`), con su ventana; None si no hay."""
+    for r in resultados:
+        if not isinstance(r, dict):
+            continue
+        operacion, dato, ventana = r.get("fecha_operacion"), r.get("fecha_dato"), r.get("ventana")
+        if (operacion and dato and isinstance(ventana, dict) and ventana.get("desde") and ventana.get("hasta")
+                and str(operacion)[:10] > str(dato)[:10]):
+            return {"desde": str(operacion)[:10], "ventana_desde": str(ventana["desde"])[:10],
+                    "ventana_hasta": str(ventana["hasta"])[:10], "datos": str(dato)[:10]}
+    return None
+
+
+def periodo_escrito(desde: str, hasta: str) -> str:
+    """«14 al 28 de diciembre», «29 de diciembre al 19 de enero» o, si cambia el año, con el año del final."""
+    a, b = date.fromisoformat(desde), date.fromisoformat(hasta)
+    if (a.year, a.month) == (b.year, b.month):
+        return f"{a.day} al {b.day} de {MESES[b.month - 1]}"
+    fin = f"{b.day} de {MESES[b.month - 1]}" + (f" de {b.year}" if b.year != a.year else "")
+    return f"{a.day} de {MESES[a.month - 1]} al {fin}"
+
+
 def dice_la_fecha(texto: str, fecha: str) -> bool:
     """«31 de diciembre de 2025», «31 de diciembre», «2025-12-31» o «31/12/2025»."""
     d = date.fromisoformat(fecha)
@@ -418,6 +444,7 @@ class Verificacion:
     cuantificador_sobre_muestra: bool = False  # INV-40, H14
     cita_inventada: bool = False              # INV-40, ronda de ajuste
     niega_historia: str | None = None         # INV-72 (H4): desde cuándo hay datos, si la respuesta lo niega
+    pronostico: dict | None = None            # INV-81: un pronóstico que parte después de las ventas cargadas
 
     @property
     def ok(self) -> bool:
@@ -461,7 +488,14 @@ class Verificacion:
         return "Corrige tu respuesta: " + "; ".join(partes) + "." if partes else ""
 
     def cierre(self) -> str:
-        """El cierre fijo con la fecha de los datos (Z2), si hace falta."""
+        """El cierre fijo con la fecha de los datos (Z2), si hace falta. INV-81: con un pronóstico que parte después de
+        las ventas cargadas, su periodo y hasta cuándo hay ventas, aunque la respuesta ya diga la fecha de los datos."""
+        if self.pronostico:
+            p = self.pronostico
+            d = date.fromisoformat(p["desde"])
+            return (f"Pronóstico de los {HORIZONTE_PRONOSTICO} días hábiles desde el {d.day} de {MESES[d.month - 1]} "
+                    f"({periodo_escrito(p['ventana_desde'], p['ventana_hasta'])}). "
+                    f"Ventas cargadas hasta el {escrita(p['datos'])}.")
         return f"Datos al {escrita(self.fecha)}." if self.fecha else ""
 
 
@@ -481,7 +515,8 @@ def verificar(texto: str, contexto: str, resultados: list[Any], sin_datos: bool 
                         niega_sin_consultar=reglas_inv40 and niega_sin_consultar(texto, resultados),
                         cuantificador_sobre_muestra=reglas_inv40 and cuantificador_sobre_muestra(texto, resultados),
                         cita_inventada=reglas_inv40 and cita_inventada(texto, resultados),
-                        niega_historia=niega_historia(texto, resultados) if reglas_inv40 else None)
+                        niega_historia=niega_historia(texto, resultados) if reglas_inv40 else None,
+                        pronostico=pronostico_con_desfase(resultados) if not niega_datos(texto) else None)
 
 
 INICIO_RESPALDO = "No pude redactar una respuesta verificada; estos son los datos consultados:"
