@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "fecha_preregistro": "2026-12-13",
+  "estado": "preregistrado antes de estimar los tramos del candidato A y antes de entrenar o evaluar cualquier candidato",
+  "hu": "INV-75",
+  "proposito": "Medir si el efecto de los días de pago (la primera semana del mes, la quincena y la prima) mejora la rama intermitente del Nivel 1, corrigiendo los tramos del mes del factor de calendario (candidato A) o con variables nuevas (candidato B), frente a la receta vigente reentrenada con los mismos datos.",
+  "decision_usuario": "13-dic: dos candidatos (A y B), la misma partición de la exploración de INV-63, la prima dentro del candidato B, solo quincenas y primas (sin eventos locales) y límite el 16-dic.",
+  "advertencias": [
+    "La definición de los tramos (días 1 a 7 y día 8) se eligió el 13-dic mirando el perfil agregado de la venta diaria por día del mes de 2022 a 2026, que incluye los periodos de prueba. Los factores del candidato A se estiman solo con 2022 a 2024.",
+    "Los 9 orígenes de la confirmación no son vírgenes: la evaluación del holdout y la exploración de INV-63 ya los usaron. Ningún candidato se elige con ellos."
+  ],
+  "datos": {
+    "dw": "data/processed_real/operacion_2026-09-30 (ventas 2022-01-02 a 2026-09-30); serie diaria neta como dw.v_ventas_diarias_netas; compuerta: la serie 2022-2025 conserva la huella 82d3a820b3d9",
+    "universo": "pares D1 (10882), como la exploración de INV-63",
+    "rama": "solo la rama intermitente; las suaves siguen con su paquete",
+    "estratos": "los del paquete congelado (corte 2025-12-31)"
+  },
+  "desviaciones": [
+    {
+      "id": 1,
+      "fecha": "2026-12-13",
+      "momento": "antes de subir el preregistro a MLflow, de estimar los tramos y de entrenar cualquier candidato",
+      "que": "La bodega de operación (data/processed_real/operacion_2026-09-30) no pasa la compuerta de la serie: en 2022-2025 tiene 1.809.169 registros y la huella c41fc2119ae9, frente a 1.804.732 y 82d3a820b3d9 de INV-63. Se usa una bodega de evaluación (data/processed_real/evaluacion_inv75, etapa bodega de 20_dias_de_pago.py): la serie 2022-2025 de data/processed_real, que es la de INV-63 y pasa la compuerta, más las ventas de 2026 de la bodega de operación; los productos de INV-63 con sus atributos más los nuevos de 2026; y el calendario, las sucursales y el inventario de la operación.",
+      "motivo": "conservar la compuerta preregistrada y la comparabilidad con la exploración de INV-63"
+    }
+  ],
+  "rejilla": "la de la exploración de INV-63: orígenes cada 15 días hábiles anclados en el 2026-01-02",
+  "particiones": {
+    "purge": "una fila de entrenamiento entra solo si su ventana objetivo termina en o antes del primer origen evaluado",
+    "busqueda": [
+      {
+        "periodo": "F1",
+        "origenes_desde": "2025-07-01",
+        "origenes_hasta": "2025-12-31"
+      },
+      {
+        "periodo": "F2",
+        "origenes_desde": "2026-01-01",
+        "origenes_hasta": "2026-02-28"
+      },
+      {
+        "periodo": "F3",
+        "origenes_desde": "2026-03-01",
+        "origenes_hasta": "2026-05-03"
+      }
+    ],
+    "confirmacion": {
+      "origenes_desde": "2026-05-18",
+      "origenes_hasta": "2026-09-15",
+      "origenes_esperados": 9,
+      "entrenamiento": "filas con fin_ventana <= 2026-05-18, una sola vez"
+    }
+  },
+  "candidatos": [
+    {
+      "id": "P0",
+      "nombre": "receta vigente reentrenada",
+      "algoritmo": "LightGBM cuantílico relativo (y/base, base = nivel_medio_60d*15 + 1), hiperparámetros vigentes",
+      "features": "las 14 del paquete, con el factor de calendario vigente"
+    },
+    {
+      "id": "A",
+      "nombre": "tramos del mes corregidos en el factor de calendario",
+      "algoritmo": "como P0",
+      "features": "las 14 del paquete; factor_calendario_ventana recalculado con los tramos del mes reestimados",
+      "estimacion_tramos": "la regresión conjunta del notebook 03 (MCO sobre el log de la venta diaria del negocio, con día de la semana, tendencia lineal y cuadrática y todas las banderas de calendario a la vez) sobre los días hábiles del 2022-01-02 al 2024-12-31. Los tramos del mes, solo en meses ordinarios (febrero a noviembre): primera semana (días 1 a 7), día 8, quincena (días 15 a 17) y fin de mes (día 28 o más). Factor = exp(coeficiente).",
+      "regla_inclusion": "entra al factor cada tramo cuyo intervalo de confianza del 95 % no cruza 1,0 (la regla del notebook 03); los demás eventos (festivo, puente, Semana Santa y bloques de diciembre) conservan sus factores vigentes",
+      "aplicacion": "cada tramo se aplica con sus días y solo en meses ordinarios, como se estimó (corrige la inconsistencia anotada en exportar_parametros_features.py)"
+    },
+    {
+      "id": "B",
+      "nombre": "variables de días de pago",
+      "algoritmo": "como P0",
+      "features": "las 14 del paquete (factor vigente) + frac_primera_semana (fracción de los días hábiles de la ventana objetivo en los días 1 a 7 del mes), frac_dias_pago (en días de pago de quincena: el 15 y el último día del mes; si no es día hábil, el hábil anterior) y frac_prima (en el periodo de prima de dw.dim_tiempo: 10 a 30 de junio y 1 a 20 de diciembre)"
+    }
+  ],
+  "calibracion": "split-CQR por estrato con el 20 % más reciente del entrenamiento (fit purgado), como en la exploración; un estrato con menos de 200 filas de calibración usa el offset global",
+  "metricas": {
+    "costo": "Cu*faltante + Co*sobrante del cuantil de negocio calibrado, con Cu 0,25 y Co 0,03 (alpha 0,893)",
+    "wape": "del q50",
+    "cobertura": "fracción de filas con y <= cuantil de negocio",
+    "ic": "IC95 por bootstrap de productos (B = 2000, semilla 0)"
+  },
+  "regla_seleccion": "Sobre las filas de prueba de F1 a F3 juntas: se elige el candidato de menor costo entre A y B que (a) mejora el costo frente a P0 con IC95 > 0, (b) no empeora el WAPE frente a P0 (ic_alto de la mejora >= 0), (c) tiene |cobertura - 0,893| <= 0,05 y (d) en F3, el último periodo, su mejora puntual del costo frente a P0 no es negativa. Si ninguno cumple, no se adopta nada y no se corre la confirmación. La selección se registra en MLflow antes de tocar la confirmación.",
+  "reglas_confirmacion": [
+    {
+      "id": "E1",
+      "que": "costo del elegido frente a P0 entrenado con los mismos datos",
+      "criterio": "mejora con IC95 > 0"
+    },
+    {
+      "id": "E2",
+      "que": "WAPE del q50 frente a P0",
+      "criterio": "no peor: ic_alto de la mejora >= 0"
+    },
+    {
+      "id": "E3",
+      "que": "calibración",
+      "criterio": "|cobertura - 0,893| <= 0,05 en la rama intermitente y en cada estrato con al menos 200 filas"
+    }
+  ],
+  "diferencia_con_inv63": "La confirmación compara con P0 (los mismos datos y la misma receta, sin el cambio) y no con el paquete congelado, para aislar el efecto de los días de pago. La comparación con el paquete congelado se reporta sin decisión; promover un paquete nuevo a producción sigue exigiendo la regla de INV-62.",
+  "veredicto": "Si E1, E2 y E3 se cumplen, el cambio entra a la receta del reentrenamiento y al servicio de predicción. Si alguna falla, no entra y se documenta por qué.",
+  "reportes_sin_decision": [
+    "los tres candidatos por periodo de búsqueda",
+    "los factores estimados de los cuatro tramos, con su intervalo",
+    "P0 y el elegido frente al paquete congelado en la confirmación",
+    "la mejora por mes del origen"
+  ],
+  "minimo_origenes_confirmacion": 8,
+  "comparaciones_multiples": "2 candidatos en la búsqueda sin corrección formal; la confirmación es una sola comparación",
+  "compromisos": [
+    "los orígenes de confirmación no se usan para elegir candidatos, tramos, features ni calibración",
+    "la confirmación se corre una sola vez, después de registrar la selección; un error de código que obligue a repetirla se documenta con el motivo",
+    "el resultado se reporta completo, cumpla o no, en docs/ y en MLflow"
+  ],
+  "mlflow": "experimento EDA-fix-nivel1-20-dias-de-pago-2026: run preregistro_dias_de_pago_v1 (este archivo), run tramos, run busqueda y run confirmacion"
+}
