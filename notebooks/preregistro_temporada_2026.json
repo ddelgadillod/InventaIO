@@ -23,6 +23,15 @@
     "crecimiento": "Unidades netas de todo el negocio en los 60 días hábiles que terminan en el último dato, divididas por las unidades de las mismas fechas menos 364 días; 1 si ese año anterior no tiene datos.",
     "piso": "En las filas de productos estacionales con venta del año anterior: la mediana y el cuantil de negocio pasan a max(pronóstico, factor x crecimiento x venta del año anterior)."
   },
+  "desviaciones": [
+    {
+      "id": 1,
+      "fecha": "2026-12-14",
+      "momento": "después de la confirmación de VF (entra: E1, E2 y E3 se cumplen) y antes de integrar",
+      "que": "Se confirma también F (el piso sobre P0, con el factor de la búsqueda) en la temporada 2025, con las mismas reglas E1 a E3 y una sola vez. Es un segundo uso de los orígenes de confirmación, declarado.",
+      "motivo": "Decisión del usuario del 14-dic: VF entra a la receta y al servicio, y mientras su paquete no supere al congelado con la regla de promoción de INV-62, el servicio aplica el piso sobre el paquete que sirve, que es F. F no se había confirmado por separado."
+    }
+  ],
   "temporadas": {
     "busqueda": {"temporada": 2024, "origenes_desde": "2024-11-01", "origenes_hasta": "2025-01-15", "origenes_esperados": 5, "estacionales_hasta": "2024-10-31"},
     "confirmacion": {"temporada": 2025, "origenes_desde": "2025-11-01", "origenes_hasta": "2026-01-15", "origenes_esperados": 5, "estacionales_hasta": "2025-10-31"},

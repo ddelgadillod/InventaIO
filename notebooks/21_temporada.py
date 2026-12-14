@@ -15,6 +15,7 @@ Etapas, en orden (la bodega y la matriz de la exploración son las de INV-75, `2
                      crecimiento del negocio por origen y las marcas de estacional por temporada.
     busqueda         P0, V, F y VF en la temporada 2024, el factor del piso, la regla de selección y su registro.
     confirmacion     una sola vez: el elegido y P0 en la temporada 2025.
+    confirmacion_piso  desviación 1: F (el piso sobre P0) en la temporada 2025, una sola vez.
     desfase          el escenario de hoy: variables al último origen antes de octubre y la ventana en cada origen de la
                      temporada (se reporta).
     ejemplo          los productos de --productos en --sucursal con los datos al último día y la ventana desde --hoy.
@@ -347,40 +348,47 @@ def etapa_busqueda(args, salida):
 
 
 # ── Etapa: confirmación ──────────────────────────────
-def etapa_confirmacion(args, salida):
+def etapa_confirmacion(args, salida, candidato=None, nombre="confirmacion"):
     t0 = time.time()
     pre = preregistro()
     mlflow = mlflow_cliente()
     exigir(mlflow, "busqueda")
     sel = json.loads((salida / "seleccion.json").read_text())
     assert sel["elegido"] != "P0", "la búsqueda no eligió ningún candidato: el protocolo no corre la confirmación"
-    previos = runs_previos(mlflow, "confirmacion")
-    assert previos.empty or args.repetir, "la confirmación se corre una sola vez; repetirla exige --repetir con el motivo"
+    previos = runs_previos(mlflow, nombre)
+    assert previos.empty or args.repetir, f"{nombre} se corre una sola vez; repetirla exige --repetir con el motivo"
     congelado = expl.cargar_paquetes()["intermitente"]
     t = pre["temporadas"]["confirmacion"]
     marca = f"estacional_{t['temporada']}"
-    elegido = sel["elegido"]
+    elegido = candidato or sel["elegido"]
     d_tr, d_te = particion_temporada(leer_matriz(salida), t)
     d_te = predecir_candidatos(d_tr, d_te, congelado["hparams"], list(congelado["features"]),
                                {k: v for k, v in sel["factores"].items() if k == elegido}, marca, base_v=elegido in ("V", "VF"))
-    d_te.to_parquet(salida / "confirmacion_predicciones.parquet", index=False)
+    d_te.to_parquet(salida / f"{nombre}_predicciones.parquet", index=False)
     fila = comparar(d_te, elegido, marca)
     reglas, entra = tp.reglas_confirmacion(fila["est_ic_bajo"], fila["resto_ic_alto"], fila["cobertura"])
     tabla = pd.DataFrame([comparar(d_te, "P0", marca), fila])
     origen = por_origen(d_te, ["P0", elegido], marca)
-    a_csv(tabla, salida / "confirmacion.csv")
-    origen.to_csv(salida / "confirmacion_por_origen.csv")
+    a_csv(tabla, salida / f"{nombre}.csv")
+    origen.to_csv(salida / f"{nombre}_por_origen.csv")
     resultado = dict(elegido=elegido, factor=sel["factores"].get(elegido), reglas=reglas, entra=entra,
                      fecha=pd.Timestamp.now().isoformat(timespec="seconds"), metricas=fila)
-    (salida / "confirmacion.json").write_text(json.dumps(hold.a_json(resultado), ensure_ascii=False, indent=2))
+    (salida / f"{nombre}.json").write_text(json.dumps(hold.a_json(resultado), ensure_ascii=False, indent=2))
     print(tabla.round(4).to_string(index=False))
     print(origen.round(4).to_string())
     print(f"\nREGLAS: {reglas} → {'ENTRA' if entra else 'NO ENTRA'}")
-    registrar("confirmacion", {"elegido": elegido, "entra": str(entra), "intento": str(len(previos) + 1),
+    registrar(nombre, {"elegido": elegido, "entra": str(entra), "intento": str(len(previos) + 1),
                                **{k: str(v) for k, v in reglas.items()},
                                **({"motivo_repeticion": args.repetir} if args.repetir else {})},
-              tabla, [salida / "confirmacion.json", salida / "confirmacion.csv", salida / "confirmacion_por_origen.csv"])
+              tabla, [salida / f"{nombre}.json", salida / f"{nombre}.csv", salida / f"{nombre}_por_origen.csv"])
     print(f"listo en {time.time() - t0:.0f} s")
+
+
+def etapa_confirmacion_piso(args, salida):
+    """Desviación 1 del preregistro: F en la temporada 2025, con las mismas reglas."""
+    assert any(d["id"] == 1 for d in preregistro().get("desviaciones", [])), "la desviación 1 no está en el preregistro"
+    exigir(mlflow_cliente(), "confirmacion")
+    etapa_confirmacion(args, salida, candidato="F", nombre="confirmacion_piso")
 
 
 # ── Etapa: escenario con desfase ─────────────────────
@@ -566,7 +574,7 @@ def etapa_ajuste_estratos(args, salida):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("etapa", choices=["preregistro", "estacionales", "matriz", "busqueda", "confirmacion", "desfase",
+    ap.add_argument("etapa", choices=["preregistro", "estacionales", "matriz", "busqueda", "confirmacion", "confirmacion_piso", "desfase",
                                       "ejemplo", "ajuste_estratos"])
     ap.add_argument("--dw", type=Path, default=DW_DEFECTO)
     ap.add_argument("--repetir", help="motivo para repetir una etapa ya registrada (queda en MLflow)")
