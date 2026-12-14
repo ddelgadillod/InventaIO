@@ -46,8 +46,11 @@ bash scripts/instalar_reentrenamiento.sh --quitar       # deshabilita y borra la
 
 - **Configuración** en `~/.config/inventaio/reentrenamiento.env`:
   - `REENTRENAMIENTO_DW`: el DW en CSV, la salida del ETL;
-  - `REENTRENAMIENTO_REPO`: el repositorio con los modelos vigentes;
-  - `REENTRENAMIENTO_BASE`: la rama base del candidato.
+  - `REENTRENAMIENTO_REPO`: el repositorio de git;
+  - `REENTRENAMIENTO_BASE`: la rama de la que salen el código, los modelos vigentes y la rama del candidato, por defecto
+    `origin/develop`. Si es de un remoto, el script la trae de GitHub antes de empezar, y corre desde una copia temporal de
+    esa rama, no desde lo que tenga abierto el repositorio (desde el 14-dic-2026: la rama develop local se había quedado
+    44 commits atrás).
 - **WSL apagado:** el temporizador corre solo con una sesión de WSL abierta, porque el usuario no tiene «linger». Con `Persistent=true`,
   la corrida pendiente se hace al volver a abrir WSL.
 - **Datos nuevos:** la carga de los Excel de ventas sigue siendo manual (parser de ventas2, ETL con `ETL_SALIDA_DIR` y la foto que

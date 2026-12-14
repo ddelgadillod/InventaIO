@@ -24,7 +24,7 @@ for u in service timer; do
   sed "s|@REPO@|$RAIZ|g" "$RAIZ/despliegue/systemd/inventaio-reentrenamiento.$u" > "$UNIDADES/inventaio-reentrenamiento.$u"
 done
 if [[ ! -f "$CONFIG" ]]; then
-  printf 'REENTRENAMIENTO_DW=%s\nREENTRENAMIENTO_REPO=%s\nREENTRENAMIENTO_BASE=develop\n' "$(cd "$DW" && pwd)" "$RAIZ" > "$CONFIG"
+  printf 'REENTRENAMIENTO_DW=%s\nREENTRENAMIENTO_REPO=%s\nREENTRENAMIENTO_BASE=origin/develop\n' "$(cd "$DW" && pwd)" "$RAIZ" > "$CONFIG"
 fi
 systemctl --user daemon-reload
 systemctl --user enable --now inventaio-reentrenamiento.timer
