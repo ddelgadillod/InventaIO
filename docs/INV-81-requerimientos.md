@@ -5,7 +5,8 @@
 | Jira | INV-81 «Temporada en el pronóstico: productos estacionales sin ventas recientes» · Sprint 9 · límite: 18-dic |
 | Depende de | INV-63 (holdout 2026 y exploración, con su código), INV-62 (receta del reentrenamiento y pronóstico al día presente), INV-73 (calibración por estrato) e INV-75 (bodega de evaluación) |
 | Rama | `feature/INV-81-temporada`, desde `develop` (`83db033`) |
-| Protocolo | `notebooks/preregistro_temporada_2026.json`, se registra antes de estimar o entrenar nada |
+| Protocolo | `notebooks/preregistro_temporada_2026.json`, registrado el 14-dic antes de estimar o entrenar nada (commit 02394e8) |
+| Resultado | Entran la venta del año anterior como variable y el piso estacional (14-dic): sección 9 |
 
 Revisión del 13 de diciembre de 2026 contra `develop`, la bodega local (ventas hasta el 30-sep-2026) y la bodega de evaluación de
 INV-75. Las decisiones del usuario salen de los formularios de ese día; las marcadas como «propuesta» son técnicas y quedan a su
@@ -179,3 +180,113 @@ empeora el costo de la rama (extremo alto de la mejora de 0 o más). Si entra, c
 | Un paquete nuevo (V o VF) no supera al congelado con la regla de promoción de INV-62, que mira los últimos orígenes, sin temporada | F no necesita paquete nuevo; si entra V, se documenta qué llega a producción |
 | Los estacionales sin historia suficiente siguen sin pronóstico | Queda anotado; un pronóstico para ellos con la venta del año anterior sería otra historia |
 | No hay ventas de la temporada 2026 | La confirmación con ellas queda registrada para cuando se carguen |
+
+## 9. Resultado (14-dic-2026)
+
+Se corrió el 14 de diciembre con el protocolo preregistrado. Todo queda en MLflow, experimento `EDA-fix-nivel1-21-temporada-2026`:
+los runs `preregistro_temporada_v1`, `estacionales`, `busqueda`, `confirmacion`, `confirmacion_piso`, `desfase`, `ejemplo` y
+`ajuste_estratos`. **Veredicto: entran los dos caminos juntos (VF).** El usuario decidió el 14-dic que la variable entre a la receta
+y al servicio, y que, mientras el paquete nuevo no supere al actual con la regla de promoción de INV-62, el servicio aplique el piso
+sobre el paquete que sirve. Por eso el piso solo (F) se confirmó también, como desviación 1 declarada.
+
+### 9.1 Productos estacionales
+
+| Temporada | Lista con las ventas hasta | Estacionales | Navideños | Peso en las unidades del año | En el valor | En las unidades del diciembre anterior |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2024 (búsqueda) | 31-oct-2024 | 121 | 88 | 1,1 % | 2,9 % | 5,9 % |
+| 2025 (confirmación) | 31-oct-2025 | 114 | 80 | 1,0 % | 2,9 % | 5,5 % |
+| 2026 (el ejemplo) | 30-sep-2026 | 122 | 90 | 1,1 % | 3,7 % | 5,8 % |
+
+En las ventanas de la temporada 2024, los estacionales que tienen pronóstico son el 12,6 % del costo de la receta vigente.
+
+### 9.2 Búsqueda (temporada 2024: 82 productos estacionales, 598 filas)
+
+Mejora frente a la receta vigente reentrenada con los mismos datos (positiva = mejor), con su intervalo del 95 % por bootstrap de
+productos.
+
+| Candidato | Costo de los estacionales | Costo del resto | Cobertura de la rama | Cobertura de los estacionales |
+| --- | --- | --- | --- | --- |
+| P0, receta vigente | — | — | 0,907 | 0,759 |
+| V, variable | +12,0 % [+3,6; +17,9] | +2,3 % [+1,2; +3,5] | 0,906 | 0,769 |
+| F, piso | +52,2 % [+35,7; +63,9] | sin cambio | 0,909 | 0,846 |
+| VF, los dos | **+53,9 % [+37,9; +65,2]** | +2,3 % [+1,2; +3,5] | 0,908 | 0,836 |
+
+Los tres cumplen la regla; VF es el de menor costo. El factor del piso elegido es 1 para F y para VF: el costo bajaba con el factor
+y 1 es el más alto de los preregistrados. Por origen, el piso pierde poco al empezar noviembre y gana mucho en diciembre.
+
+### 9.3 Confirmación (temporada 2025: 79 productos estacionales, 635 filas)
+
+| Candidato | Costo de los estacionales | Costo del resto | Cobertura de la rama | Reglas |
+| --- | --- | --- | --- | --- |
+| VF | +53,3 % [+41,3; +61,5] | +4,1 % [+2,2; +5,7] | 0,913 | E1, E2 y E3 se cumplen: **entra** |
+| F (desviación 1) | +39,8 % [+25,9; +50,2] | sin cambio | 0,913 | E1, E2 y E3 se cumplen |
+
+El WAPE de los estacionales mejora un 34 % con VF. Por origen, VF pierde en el del 2-nov (−11,6 %) y gana del 17-nov al 2-ene
+(+23 % a +63 %).
+
+### 9.4 Escenario con desfase (se reporta)
+
+Con las ventas hasta el 19-sep-2024 o el 17-sep-2025 y la ventana en cada origen de la temporada (de 45 a 105 días hábiles sin datos,
+como el pronóstico de hoy):
+
+| Temporada | V | F | VF | Cobertura de la rama con VF |
+| --- | --- | --- | --- | --- |
+| 2024 | +3,9 % [+2,6; +5,6] | +71,3 % [+58,5; +79,6] | +71,3 % [+58,5; +79,6] | 0,877 |
+| 2025 | +20,8 % [+11,3; +34,5] | +67,9 % [+55,5; +76,1] | +67,8 % [+55,4; +75,9] | 0,892 |
+
+Con las ventas desactualizadas, el piso hace casi todo el trabajo: la variable sola no alcanza, porque el modelo mira ventas de
+septiembre.
+
+### 9.5 Ejemplo de diciembre de 2026
+
+Las tres galletas navideñas del hallazgo y una cuarta, en la sucursal principal, con las ventas cargadas al 30-sep-2026 y la ventana del
+14 al 28 de diciembre. El paquete que sirve hoy pronostica 0 en las cuatro. Con VF, la mediana y la cantidad de reposición quedan en lo
+vendido en las mismas fechas de 2025 multiplicado por el crecimiento del negocio (1,06). El stack local, con el servicio integrado, da lo
+mismo y Vera lo explica.
+
+### 9.6 Tarea 7: el ajuste por estrato
+
+| Estrato | Filas en jul-sep 2026 | Cobertura con el ajuste actual | Con el reestimado |
+| --- | --- | --- | --- |
+| Cabeza | 1004 | 0,863 | 0,876 |
+| Medio | 7496 | 0,888 | 0,871 |
+| Cola | 34223 | 0,893 | 0,897 |
+| Rama | 42723 | 0,892 | 0,892 |
+
+El costo de la rama no cambia: +0,2 % [−0,1; +0,5]. La regla se cumple, pero el efecto es chico, y con la rejilla de julio a septiembre
+la cabeza ya estaba dentro del margen (el 0,83 de INV-73 era septiembre, con orígenes cada 5 días). Por decisión del usuario del 14-dic,
+el ajuste llega solo con el paquete nuevo, que se calibra con los datos hasta septiembre de 2026; el paquete actual no se toca.
+
+### 9.7 Hallazgos de la corrida
+
+- **La serie 2022-2025 de INV-63 no tiene 161 productos** que sí están en la bodega de operación: el 0,65 % de las unidades, pero el 42 %
+  de sus ventas cae en noviembre y diciembre (anchetas, galletas navideñas). Es la diferencia de registros que llevó a la desviación 1
+  de INV-75. La evaluación vale para los productos que sí están, y subestima el peso de los estacionales. El ejemplo y el servicio usan
+  la bodega de operación.
+- **La venta del año anterior de la exploración de INV-63 contaba el hueco de nov-dic 2022 como cero**: 37.941 filas, con orígenes
+  de octubre de 2023 a febrero de 2024, pasan a sin dato. Donde hay dato, la versión corregida es idéntica.
+- **El temporizador local del reentrenamiento falla desde el 24-nov:** su configuración (`~/.config/inventaio/reentrenamiento.env`)
+  apunta a la bodega del worktree de INV-63, que ya no existe. La corrida del 14-dic terminó con «No such file or directory».
+
+### 9.8 Integración
+
+| Pieza | Qué cambia |
+| --- | --- |
+| `ml_service/prediccion/temporada.py` | Nuevo: la lista de estacionales, la venta del año anterior, el crecimiento y el piso. La evaluación usa estas mismas funciones |
+| `ml_service/prediccion/features.py` | Las features traen `venta_aa` y `venta_aa_rel` (venta del año anterior relativa a la base). El calendario puede traer los totales del negocio y los estacionales |
+| `ml_service/prediccion/bodega.py` | Calcula los totales del negocio por día y la lista de estacionales, solo cuando cambian los datos |
+| `ml_service/prediccion/servicio.py` | El pronóstico de un par y del lote miden la venta del año anterior en la ventana que sigue a la fecha de operación y aplican el piso. Lo heredan `/api/predict`, los traslados, las compras, la calibración y el lote servido |
+| `models/nivel1_temporada.json` | Nuevo, con su huella: la rama y el factor del piso. Sin él, no hay piso |
+| Respuesta del pronóstico | `venta_anio_anterior` y `piso_temporada`, también en el Core API; la interpretación lo explica |
+| Receta del reentrenamiento | `FEATURES_EXTRA = ["venta_aa_rel"]`, la venta del año anterior corregida y la exportación de la lista de features en los parámetros (el servicio exige que coincidan) |
+| Vera | El cierre del pronóstico con desfase («Pronóstico de los 15 días hábiles desde el … (… al …). Ventas cargadas hasta el …»), la nota de temporada y la misma cifra del año anterior que el servicio |
+| Predicciones | La línea bajo el gráfico con el periodo y las ventas cargadas |
+
+El paquete nuevo (con la variable) llega a producción solo si supera al actual con la regla de promoción de INV-62; mientras tanto,
+producción aplica el piso sobre el paquete actual desde el lote.
+
+**La receta con la variable pasa la regla de promoción** (14-dic, con la bodega de operación al 30-sep-2026, sin exportar ni registrar):
+en los últimos 12 orígenes (marzo a septiembre de 2026, fuera de temporada) mejora el costo un 1,8 % [+1,0; +2,7] y el WAPE un 2,2 %
+[+1,3; +3,2] frente al paquete actual, con cobertura de 0,901 y todos los estratos dentro del margen. La corrida del 18-nov, sin la
+variable, había salido «rechazado» (+0,05 %). El próximo reentrenamiento programado produce, entonces, un candidato promovible, con
+la calibración por estrato al día (tarea 7).
