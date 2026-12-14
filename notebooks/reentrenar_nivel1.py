@@ -130,13 +130,17 @@ class Operaciones:
             # INV-81: sin dato (y no cero) cuando el año anterior cae en un hueco de la bodega; igual que el servicio
             venta_aa = tp.venta_anio_anterior(acum_aa, habiles, dias[0], dias[-1])
             extra.append(pd.DataFrame({"par": pares, "fecha_origen": origen, "y": x[i + 1:i + 1 + ex.HORIZONTE].sum(axis=0),
-                                       "fin_ventana": habiles[i + ex.HORIZONTE], "venta_aa": venta_aa,
+                                       "fin_ventana": habiles[i + ex.HORIZONTE], "venta_aa_matriz": venta_aa,
                                        "razon_aa": venta_aa / (ex.trail_anio_anterior(acumulada, habiles, origen) + 1.0),
                                        "mes_origen": origen.month, "dias_naturales_ventana": (dias[-1] - origen).days,
                                        **ex.marcas_ventana(marcas, dias)}))
         filas["par"] = filas["codigo_item"] + "|" + filas["sucursal"]
         filas = filas.merge(pd.concat(extra, ignore_index=True), on=["par", "fecha_origen"], how="left", validate="one_to_one")
-        filas["venta_aa_rel"] = filas["venta_aa"] / (filas["nivel_medio_60d"] * ex.HORIZONTE + 1.0)
+        # venta_aa y venta_aa_rel vienen de features_par, como en el servicio; la de la matriz debe ser la misma
+        dif = (filas["venta_aa"] - filas["venta_aa_matriz"]).abs().max()
+        assert (filas["venta_aa"].isna() == filas["venta_aa_matriz"].isna()).all() and not dif > 1e-9, \
+            f"la venta del año anterior de las features difiere de la de la matriz: {dif}"
+        filas = filas.drop(columns="venta_aa_matriz")
         filas["rama"] = [hold.determinar_rama(r) for r in filas[["familia_modelo", "cond2_perecedero"]].to_dict("records")]
         # estratos al corte (últimos 365 días hábiles) y máscara de censura con la foto del DW
         vol = pd.Series(x[-365:].sum(axis=0), index=list(series))
