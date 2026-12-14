@@ -20,7 +20,8 @@
     "cond2_perecedero",
     "cond3_refrigerado",
     "cond4_papel_higienico",
-    "cond5_temporada"
+    "cond5_temporada",
+    "venta_aa_rel"
   ],
   "horizonte": 15,
   "ventana_trail": 15,
