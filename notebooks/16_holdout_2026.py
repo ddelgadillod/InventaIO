@@ -52,6 +52,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from etl_real.construir_fact_inventario_real import BODEGA_A_SUCURSAL  # noqa: E402
 
+from prediccion import temporada  # noqa: E402
 from prediccion.features import (  # noqa: E402
     Calendario,
     HistoriaInsuficiente,
@@ -163,6 +164,9 @@ def construir_filas(series, atributos, calendario, origenes, parametros):
     for origen in origenes:
         t0 = time.time()
         factor = factor_calendario(calendario, origen, parametros)
+        # INV-81: las fechas del año anterior de la ventana, una vez por origen (como el factor), no una por par
+        dias = calendario.proximos_habiles(origen, parametros["horizonte"])
+        rango_aa = temporada.rango_anio_anterior(calendario.habiles, dias[0], dias[-1])
         n0 = len(filas)
         for (codigo, sucursal), serie in series.items():
             if serie.index[0] > origen:
@@ -172,7 +176,7 @@ def construir_filas(series, atributos, calendario, origenes, parametros):
                 saltos["sin_dim_producto"] += 1
                 continue
             try:
-                f = features_par(serie, calendario, origen, origen, parametros, atributos[codigo], factor)
+                f = features_par(serie, calendario, origen, origen, parametros, atributos[codigo], factor, rango_aa)
             except HistoriaInsuficiente:
                 saltos["historia_insuficiente"] += 1
                 continue
