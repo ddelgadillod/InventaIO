@@ -115,8 +115,9 @@ Opciones: `--guardadas CARPETA` (archivos de predicciones guardadas) y `--simula
 - `scripts/guardar_predicciones.sh`, en la máquina de producción: pide el lote desde dentro del pod con un cliente mínimo y
   lo sube cifrado a `s3://<bucket de la bodega>/predicciones/<fecha>.csv.gz`. El archivo temporal se borra al salir.
 - `inventaio-predicciones.service` y su temporizador, instalados por `despliegue/preparar_k3s.sh` solo en producción: los
-  lunes a las 14:00, hora de Bogotá, dentro del horario de producción. Si la máquina estaba apagada, corre al encender, y
-  el script espera a que el servicio de pronóstico esté listo.
+  lunes a las 13:10, hora de Bogotá, recién encendida producción, con el proceso del servicio de pronóstico fresco (hasta
+  el 14-dic-2026 era a las 14:00: ese día, pedido a mano después de la tarjeta y de las compras, el pod pasó su límite de
+  memoria). Si la máquina estaba apagada, corre al encender, y el script espera a que el servicio de pronóstico esté listo.
 - La corrida mensual (`--guardadas CARPETA`) compara las guardadas cuya ventana terminó en el mes evaluado y ya tiene ventas.
   Si las hay, el estado se decide con ellas y las reconstruidas quedan al lado, como referencia. Un lote nuevo en la carpeta
   pide calcular otra vez, aunque los datos no cambien.
