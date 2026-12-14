@@ -6,6 +6,8 @@ INV-17). Carga los modelos LOCALMENTE desde models/*.joblib al arrancar
 Desde el fix de la bodega, los datos de cada predicción salen de la bodega
 de datos en Postgres (esquema dw), no de un extracto local.
 """
+import logging
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -25,6 +27,14 @@ from transferencias.politicas import cargar_politicas
 from transferencias.router import router as transferencias_router
 
 settings = get_settings()
+logger = logging.getLogger("inventaio.ml")
+
+
+def precalentar_temporada(bodega) -> None:
+    try:
+        bodega.calendario()
+    except Exception as e:                    # la bodega puede no estar lista al arrancar
+        logger.warning("No se precalculó la temporada (la calcula la primera petición): %s", type(e).__name__)
 
 
 @asynccontextmanager
@@ -42,6 +52,9 @@ async def lifespan(app: FastAPI):
     # arranca aunque Postgres todavía no esté listo (/api/health lo reporta).
     engine = crear_engine(settings.DATABASE_URL)
     app.state.bodega = BodegaPostgres(engine, cache_segundos=settings.CACHE_CALENDARIO_SEGUNDOS)
+    # INV-81: la temporada (totales del negocio y estacionales) se precalcula en segundo plano, para que el primer
+    # pronóstico no la espere; si la bodega todavía no responde, la calcula la primera petición
+    threading.Thread(target=precalentar_temporada, args=(app.state.bodega,), name="temporada", daemon=True).start()
     yield
     engine.dispose()
 
@@ -89,7 +102,7 @@ def health():
     if bodega_ok:
         try:
             fecha = app.state.bodega.fecha_inventario().date().isoformat()
-            calendario = app.state.bodega.calendario()
+            calendario = app.state.bodega.calendario(temporada=False)     # INV-81: la salud nunca espera la temporada
             fecha_datos = calendario.ultima_fecha.date().isoformat()
             operacion = fecha_operacion(calendario).date().isoformat()
         except Exception:

@@ -7,6 +7,8 @@ bodega en memoria con la misma interfaz (tests/conftest.py).
 Claves de negocio (codigo_item, nombre de sucursal) o SERIAL de Postgres
 (id_producto, id_sucursal): el servicio acepta las dos y responde con ambas.
 """
+import dataclasses
+import threading
 import time
 from typing import Protocol
 
@@ -45,11 +47,23 @@ SQL_VENTAS = text("""
 
 # INV-81: las unidades del negocio por día (crecimiento) y por producto y mes (lista de estacionales). Se leen solo
 # cuando cambia la versión de los datos (el último día hábil y cuántos hay), no en cada renovación del calendario.
-SQL_TOTALES = text("SELECT fecha, SUM(unidades) AS unidades FROM dw.v_ventas_diarias_netas GROUP BY fecha ORDER BY fecha")
+# Directo sobre fact_ventas, con el filtro de dw.v_ventas_diarias_netas: sobre la vista tardaban 11 s cada una en local
+# (la vista agrupa por par y día), así 0,4 s y 2,3 s.
+SQL_TOTALES = text("""
+    SELECT t.fecha, SUM(v.cantidad) AS unidades
+    FROM dw.fact_ventas v JOIN dw.dim_tiempo t ON t.id_tiempo = v.id_tiempo
+    WHERE NOT v.es_devolucion AND v.cantidad > 0
+    GROUP BY t.fecha ORDER BY t.fecha
+""")
 SQL_MENSUAL = text("""
-    SELECT codigo_item, EXTRACT(YEAR FROM fecha)::int AS anio, EXTRACT(MONTH FROM fecha)::int AS mes,
-           SUM(unidades) AS unidades
-    FROM dw.v_ventas_diarias_netas GROUP BY 1, 2, 3
+    SELECT p.codigo_item, m.anio, m.mes, SUM(m.unidades) AS unidades
+    FROM (SELECT v.id_producto, EXTRACT(YEAR FROM t.fecha)::int AS anio, EXTRACT(MONTH FROM t.fecha)::int AS mes,
+                 SUM(v.cantidad) AS unidades
+          FROM dw.fact_ventas v JOIN dw.dim_tiempo t ON t.id_tiempo = v.id_tiempo
+          WHERE NOT v.es_devolucion AND v.cantidad > 0
+          GROUP BY 1, 2, 3) m
+    JOIN dw.dim_producto p ON p.id_producto = m.id_producto
+    GROUP BY 1, 2, 3
 """)
 
 # INV-22: lecturas por lote para la recomendación de transferencias (unas
@@ -79,7 +93,7 @@ SQL_VENTAS_LOTE = text("""
 
 
 class Bodega(Protocol):
-    def calendario(self) -> Calendario: ...
+    def calendario(self, temporada: bool = True) -> Calendario: ...
     def producto(self, codigo_item: str | None = None, id_producto: int | None = None) -> dict | None: ...
     def sucursal(self, nombre: str | None = None, id_sucursal: int | None = None) -> dict | None: ...
     def ventas_diarias(self, codigo_item: str, sucursal: str, hasta) -> pd.Series: ...
@@ -103,32 +117,51 @@ class BodegaPostgres:
         self._calendario_ts = 0.0
         self._version_temporada = None
         self._temporada: tuple = (None, None)
+        self._candado_temporada = threading.Lock()
+        self._completo: Calendario | None = None
+        self._completo_de: Calendario | None = None
 
-    def calendario(self) -> Calendario:
+    def calendario(self, temporada: bool = True) -> Calendario:
+        """El calendario con los totales del negocio y los estacionales (INV-81) de la versión vigente de los datos.
+        Con `temporada=False`, solo los días hábiles y las marcas: la salud del servicio lo pide así y nunca espera el
+        cálculo de la temporada (las sondas de Kubernetes cortan a 1 s)."""
+        base = self._calendario_base()
+        if not temporada:
+            return base
+        if self._completo_de is not base:
+            totales, estacionales = self._datos_temporada(base.habiles)
+            self._completo = dataclasses.replace(base, totales=totales, estacionales=estacionales)
+            self._completo_de = base
+        return self._completo
+
+    def _calendario_base(self) -> Calendario:
         if self._calendario is None or time.monotonic() - self._calendario_ts > self.cache_segundos:
             with self.engine.connect() as con:
                 habiles = pd.read_sql(SQL_HABILES, con, parse_dates=["fecha"])["fecha"]
                 marcas = pd.read_sql(SQL_MARCAS, con, parse_dates=["fecha"]).set_index("fecha")
             if habiles.empty:
                 raise LookupError("la bodega no tiene ventas cargadas (dw.fact_ventas vacía)")
-            habiles = pd.DatetimeIndex(habiles)
-            totales, estacionales = self._datos_temporada(habiles)
-            self._calendario = Calendario(habiles=habiles, marcas=marcas, totales=totales, estacionales=estacionales)
+            self._calendario = Calendario(habiles=pd.DatetimeIndex(habiles), marcas=marcas)
             self._calendario_ts = time.monotonic()
         return self._calendario
 
     def _datos_temporada(self, habiles: pd.DatetimeIndex) -> tuple:
-        """INV-81: (unidades del negocio por día hábil, productos estacionales), recalculados solo con datos nuevos."""
+        """INV-81: (unidades del negocio por día hábil, productos estacionales), recalculados solo con datos nuevos y una
+        sola vez: las peticiones que llegan mientras se calcula esperan el candado en vez de repetir las consultas."""
         version = (len(habiles), habiles[-1])
-        if version != self._version_temporada:
-            with self.engine.connect() as con:
-                totales = pd.read_sql(SQL_TOTALES, con, parse_dates=["fecha"]).set_index("fecha")["unidades"].astype(float)
-                mensual = pd.read_sql(SQL_MENSUAL, con)
-            mensual["unidades"] = mensual["unidades"].astype(float)
-            meses = set(zip(mensual["anio"].astype(int), mensual["mes"].astype(int)))
-            self._temporada = (totales, temporada.codigos_estacionales(mensual, meses))
-            self._version_temporada = version
-        return self._temporada
+        if version == self._version_temporada:
+            return self._temporada
+        with self._candado_temporada:
+            if version != self._version_temporada:
+                with self.engine.connect() as con:
+                    totales = (pd.read_sql(SQL_TOTALES, con, parse_dates=["fecha"]).set_index("fecha")["unidades"]
+                               .astype(float))
+                    mensual = pd.read_sql(SQL_MENSUAL, con)
+                mensual["unidades"] = mensual["unidades"].astype(float)
+                meses = set(zip(mensual["anio"].astype(int), mensual["mes"].astype(int)))
+                self._temporada = (totales, temporada.codigos_estacionales(mensual, meses))
+                self._version_temporada = version
+            return self._temporada
 
     def _una_fila(self, sql: str, params: dict) -> dict | None:
         with self.engine.connect() as con:
