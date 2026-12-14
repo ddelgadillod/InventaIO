@@ -111,3 +111,9 @@ class PrediccionResponse(BaseModel):
     ventas_reales_ventana: float | None = Field(
         None, description="INV-79: unidades vendidas en la ventana, solo si está entera en la historia (fecha pasada).")
     rango: RangoPronostico | None = Field(None, description="INV-79: solo con fecha_fin.")
+    venta_anio_anterior: float | None = Field(
+        None, description=("INV-81: unidades vendidas por el par en las mismas fechas de la ventana un año antes; solo si el "
+                           "producto es estacional y hay dato."))
+    piso_temporada: float | None = Field(
+        None, description=("INV-81: el piso de temporada (venta del año anterior por el crecimiento del negocio), si aplica: "
+                           "la mediana y el límite superior no bajan de él."))

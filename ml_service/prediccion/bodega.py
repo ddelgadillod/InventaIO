@@ -15,6 +15,7 @@ import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
+from prediccion import temporada
 from prediccion.features import Calendario
 
 COLUMNAS_ATRIBUTOS = ["requiere_espacio_bodega", "es_perecedero_estricto", "es_refrigerado",
@@ -40,6 +41,15 @@ SQL_VENTAS = text("""
     SELECT fecha, unidades FROM dw.v_ventas_diarias_netas
     WHERE codigo_item = :codigo AND sucursal = :sucursal AND fecha <= :hasta
     ORDER BY fecha
+""")
+
+# INV-81: las unidades del negocio por día (crecimiento) y por producto y mes (lista de estacionales). Se leen solo
+# cuando cambia la versión de los datos (el último día hábil y cuántos hay), no en cada renovación del calendario.
+SQL_TOTALES = text("SELECT fecha, SUM(unidades) AS unidades FROM dw.v_ventas_diarias_netas GROUP BY fecha ORDER BY fecha")
+SQL_MENSUAL = text("""
+    SELECT codigo_item, EXTRACT(YEAR FROM fecha)::int AS anio, EXTRACT(MONTH FROM fecha)::int AS mes,
+           SUM(unidades) AS unidades
+    FROM dw.v_ventas_diarias_netas GROUP BY 1, 2, 3
 """)
 
 # INV-22: lecturas por lote para la recomendación de transferencias (unas
@@ -91,6 +101,8 @@ class BodegaPostgres:
         self.cache_segundos = cache_segundos
         self._calendario: Calendario | None = None
         self._calendario_ts = 0.0
+        self._version_temporada = None
+        self._temporada: tuple = (None, None)
 
     def calendario(self) -> Calendario:
         if self._calendario is None or time.monotonic() - self._calendario_ts > self.cache_segundos:
@@ -99,9 +111,24 @@ class BodegaPostgres:
                 marcas = pd.read_sql(SQL_MARCAS, con, parse_dates=["fecha"]).set_index("fecha")
             if habiles.empty:
                 raise LookupError("la bodega no tiene ventas cargadas (dw.fact_ventas vacía)")
-            self._calendario = Calendario(habiles=pd.DatetimeIndex(habiles), marcas=marcas)
+            habiles = pd.DatetimeIndex(habiles)
+            totales, estacionales = self._datos_temporada(habiles)
+            self._calendario = Calendario(habiles=habiles, marcas=marcas, totales=totales, estacionales=estacionales)
             self._calendario_ts = time.monotonic()
         return self._calendario
+
+    def _datos_temporada(self, habiles: pd.DatetimeIndex) -> tuple:
+        """INV-81: (unidades del negocio por día hábil, productos estacionales), recalculados solo con datos nuevos."""
+        version = (len(habiles), habiles[-1])
+        if version != self._version_temporada:
+            with self.engine.connect() as con:
+                totales = pd.read_sql(SQL_TOTALES, con, parse_dates=["fecha"]).set_index("fecha")["unidades"].astype(float)
+                mensual = pd.read_sql(SQL_MENSUAL, con)
+            mensual["unidades"] = mensual["unidades"].astype(float)
+            meses = set(zip(mensual["anio"].astype(int), mensual["mes"].astype(int)))
+            self._temporada = (totales, temporada.codigos_estacionales(mensual, meses))
+            self._version_temporada = version
+        return self._temporada
 
     def _una_fila(self, sql: str, params: dict) -> dict | None:
         with self.engine.connect() as con:

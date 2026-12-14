@@ -141,6 +141,8 @@ def predict(payload: PrediccionRequest, request: Request) -> PrediccionResponse:
         alpha_negocio=pronostico.alpha_negocio,
         horizonte=payload.horizonte,
         se_vende_por_kilo=bool(producto.get("se_vende_por_kilo")),
+        venta_anio_anterior=pronostico.venta_anio_anterior,
+        piso_temporada=pronostico.piso_temporada,
     )
 
     return PrediccionResponse(
@@ -167,4 +169,7 @@ def predict(payload: PrediccionRequest, request: Request) -> PrediccionResponse:
         fuera_de_lo_medido=fuera_de_lo_medido(sin_datos),
         ventas_reales_ventana=ventas_en(vendido, ventana_desde, ventana_hasta, calendario.ultima_fecha),
         rango=rango,
+        venta_anio_anterior=(round(pronostico.venta_anio_anterior, 2)
+                             if pronostico.venta_anio_anterior is not None else None),
+        piso_temporada=round(pronostico.piso_temporada, 2) if pronostico.piso_temporada is not None else None,
     )

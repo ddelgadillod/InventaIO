@@ -4471,6 +4471,18 @@ components:
           - $ref: '#/components/schemas/RangoPronostico'
           - type: 'null'
           description: Solo con fecha_fin (INV-79).
+        venta_anio_anterior:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Venta Anio Anterior
+          description: Lo vendido en las mismas fechas un año antes, si el producto es estacional (INV-81).
+        piso_temporada:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Piso Temporada
+          description: 'Piso de temporada aplicado: el pronóstico no baja de la venta del año anterior ajustada (INV-81).'
       type: object
       required:
       - producto_id

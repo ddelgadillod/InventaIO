@@ -22,6 +22,8 @@ import joblib
 
 RAMAS = ("intermitente", "suave_no_perecedero", "suave_perecedero")
 PARAMETROS_FEATURES = "nivel1_parametros_features.json"
+# INV-81: el piso estacional (factor y rama); sin el archivo, el servicio no aplica piso
+PARAMETROS_TEMPORADA = "nivel1_temporada.json"
 
 
 class ModeloLoader:
@@ -30,6 +32,7 @@ class ModeloLoader:
         self._paquetes: dict = {}
         self.fecha_entrenamiento: str | None = None
         self.parametros_features: dict | None = None
+        self.parametros_temporada: dict | None = None
 
     def cargar_todos(self) -> dict:
         for rama in RAMAS:
@@ -58,6 +61,9 @@ class ModeloLoader:
                     f"Las features del modelo '{rama}' no coinciden con {PARAMETROS_FEATURES}: "
                     f"{paquete['features']} vs {self.parametros_features['features']}"
                 )
+
+        temporada_path = self.modelos_dir / PARAMETROS_TEMPORADA
+        self.parametros_temporada = json.loads(temporada_path.read_text()) if temporada_path.is_file() else None
 
         return self._paquetes
 

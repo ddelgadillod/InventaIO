@@ -118,8 +118,13 @@ export default function Predicciones() {
 
           {prediccion.datos && (
             <p className="text-xs text-slate-400">
-              Features al {fmtFecha(prediccion.datos.fecha_features)}
-              {prediccion.datos.dias_habiles_sin_datos > 0 && ` · Pronóstico desde el ${fmtFecha(prediccion.datos.fecha_operacion)}`}
+              {/* INV-81: con días sin datos, el periodo del pronóstico (desde la fecha de la consulta) y hasta cuándo hay
+                  ventas cargadas, para que no parezca un pronóstico de la fecha de los datos */}
+              {prediccion.datos.dias_habiles_sin_datos > 0
+                ? `Pronóstico de los ${HORIZONTE_DIAS_HABILES} días hábiles desde el ${fmtFecha(prediccion.datos.fecha_operacion)} `
+                  + `(${fmtFecha(prediccion.datos.ventana_desde)} al ${fmtFecha(prediccion.datos.ventana_hasta)}) · `
+                  + `Ventas cargadas hasta el ${fmtFecha(prediccion.datos.fecha_datos ?? prediccion.datos.fecha_features)}`
+                : `Features al ${fmtFecha(prediccion.datos.fecha_features)}`}
               {' · '}Modelo entrenado el {fmtFecha(prediccion.datos.modelo_entrenado_en)}
             </p>
           )}

@@ -128,6 +128,9 @@ def etapa_matriz(args, salida):
         extra.append(bloque)
     extra = pd.concat(extra, ignore_index=True)
     filas["par"] = filas["codigo_item"] + "|" + filas["sucursal"]
+    # INV-81: features_par ya trae la venta del año anterior corregida; la exploración conserva la suya (INV-63, con el
+    # hueco de nov-dic 2022 como cero) para que la matriz sea la misma de siempre
+    filas = filas.drop(columns=["venta_aa", "venta_aa_rel"], errors="ignore")
     filas = filas.merge(extra, on=["par", "fecha_origen"], how="left", validate="one_to_one")
     filas["rama"] = [hold.determinar_rama(r) for r in filas[["familia_modelo", "cond2_perecedero"]].to_dict("records")]
     filas["estrato"] = [epp.get((c, s)) for c, s in zip(filas["codigo_item"], filas["sucursal"])]

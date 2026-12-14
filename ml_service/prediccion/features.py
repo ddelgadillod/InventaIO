@@ -24,6 +24,11 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from prediccion import temporada
+
+# features_par: sin un rango explícito, la venta del año anterior se mide en la ventana que sigue a fecha_origen
+RANGO_DE_LA_VENTANA = object()
+
 
 class HistoriaInsuficiente(Exception):
     """El par no tiene historia suficiente para el modelo (mismo criterio de cold start que 07)."""
@@ -36,9 +41,15 @@ class CalendarioInsuficiente(Exception):
 @dataclass(frozen=True)
 class Calendario:
     """Días hábiles históricos (días con venta neta en el negocio, como en 01)
-    y las marcas de dw.dim_tiempo indexadas por fecha."""
+    y las marcas de dw.dim_tiempo indexadas por fecha.
+
+    INV-81: la bodega agrega, con la misma versión de los datos, las unidades
+    netas del negocio por día hábil (para el crecimiento) y los productos
+    estacionales (prediccion/temporada.py). Sin ellos no hay piso estacional."""
     habiles: pd.DatetimeIndex
     marcas: pd.DataFrame
+    totales: pd.Series | None = None
+    estacionales: frozenset | None = None
 
     @property
     def ultima_fecha(self) -> pd.Timestamp:
@@ -113,7 +124,8 @@ def _racha_max_ceros(x: np.ndarray) -> float:
 
 
 def features_par(unidades: pd.Series, calendario: Calendario, fecha_origen, fecha_corte_estatica,
-                 parametros: dict, atributos: dict, factor_calendario_ventana: float | None = None) -> dict:
+                 parametros: dict, atributos: dict, factor_calendario_ventana: float | None = None,
+                 rango_anio_anterior=RANGO_DE_LA_VENTANA) -> dict:
     """Features del par a `fecha_origen`.
 
     `unidades`: venta diaria neta del par (índice fecha, solo días con venta);
@@ -122,6 +134,10 @@ def features_par(unidades: pd.Series, calendario: Calendario, fecha_origen, fech
     `factor_calendario_ventana`: el de factor_calendario(calendario, fecha_origen,
     parametros), si ya se calculó (INV-22: es el mismo para todos los pares de
     una fecha y el catálogo completo lo reutiliza).
+    `rango_anio_anterior` (INV-81): las fechas del año anterior de la ventana
+    objetivo (prediccion/temporada.py), o None si no hay dato; por defecto, las
+    de la ventana que sigue a `fecha_origen`. Con la fecha de operación de INV-62,
+    el servicio pasa las de la ventana que sigue a esa fecha, como el factor.
     Lanza HistoriaInsuficiente con el mismo criterio de cold start de 07."""
     fecha_origen = pd.Timestamp(fecha_origen)
     fecha_corte_estatica = pd.Timestamp(fecha_corte_estatica)
@@ -190,6 +206,14 @@ def features_par(unidades: pd.Series, calendario: Calendario, fecha_origen, fech
     }
     for feature, columna in parametros["condiciones_producto"].items():
         fila[feature] = int(bool(atributos[columna]))
+    # INV-81: la venta del año anterior en la ventana y su versión relativa a la base del modelo relativo
+    # (nivel_medio_60d x horizonte + 1, la que divide al objetivo); el modelo la usa si está en sus features
+    if rango_anio_anterior is RANGO_DE_LA_VENTANA:
+        dias = calendario.proximos_habiles(fecha_origen, parametros["horizonte"])
+        rango_anio_anterior = temporada.rango_anio_anterior(calendario.habiles, dias[0], dias[-1])
+    venta_aa = temporada.venta_en(unidades, rango_anio_anterior)
+    fila["venta_aa"] = venta_aa
+    fila["venta_aa_rel"] = venta_aa / (float(nivel) * parametros["horizonte"] + 1.0)
     return fila
 
 
