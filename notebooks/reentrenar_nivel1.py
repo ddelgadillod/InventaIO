@@ -36,6 +36,7 @@ import joblib  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import reentrenamiento as re_  # noqa: E402
+import temporada as tp  # noqa: E402
 from exportar_modelos_nivel1 import ALPHA_NEGOCIO, COSTOS_SUPUESTOS, _alpha_negocio_de  # noqa: E402
 
 hold = importlib.import_module("16_holdout_2026")
@@ -46,8 +47,14 @@ RAMAS = ("intermitente", "suave_no_perecedero", "suave_perecedero")
 TARGET = "target_demanda_15d"
 B, SEMILLA = 2000, 0
 # Receta vigente (decisión del 18-nov): LightGBM relativo con las 14 features del paquete y la máscara de censura.
-# Las features de calendario se agregan aquí solo si la evaluación preregistrada de la receta lo decide.
-FEATURES_EXTRA = []
+# Una feature se agrega aquí solo si una evaluación preregistrada lo decide. INV-81 (14-dic): la venta del año anterior
+# en la ventana, relativa a la base del modelo (confirmada en la temporada 2025; docs/INV-81-requerimientos.md).
+FEATURES_EXTRA = ["venta_aa_rel"]
+
+
+def features_receta(vigentes):
+    """Las features del vigente más las de la receta, sin repetir (un paquete ya promovido las trae)."""
+    return list(dict.fromkeys([*vigentes, *FEATURES_EXTRA]))
 
 
 def _git(repo, *args):
@@ -115,18 +122,25 @@ class Operaciones:
         x = (netas.assign(par=clave).pivot_table(index="fecha", columns="par", values="cantidad", aggfunc="sum")
              .reindex(index=habiles, columns=pares).fillna(0.0).to_numpy(dtype=float))
         acumulada = np.cumsum(x, axis=0)
+        acum_aa = tp.acumulada(x)
         extra = []
         for i in idx:
             origen = habiles[i]
             dias = calendario.proximos_habiles(origen, ex.HORIZONTE)
-            venta_aa = ex.venta_anio_anterior(acumulada, habiles, dias[0], dias[-1])
+            # INV-81: sin dato (y no cero) cuando el año anterior cae en un hueco de la bodega; igual que el servicio
+            venta_aa = tp.venta_anio_anterior(acum_aa, habiles, dias[0], dias[-1])
             extra.append(pd.DataFrame({"par": pares, "fecha_origen": origen, "y": x[i + 1:i + 1 + ex.HORIZONTE].sum(axis=0),
-                                       "fin_ventana": habiles[i + ex.HORIZONTE], "venta_aa": venta_aa,
+                                       "fin_ventana": habiles[i + ex.HORIZONTE], "venta_aa_matriz": venta_aa,
                                        "razon_aa": venta_aa / (ex.trail_anio_anterior(acumulada, habiles, origen) + 1.0),
                                        "mes_origen": origen.month, "dias_naturales_ventana": (dias[-1] - origen).days,
                                        **ex.marcas_ventana(marcas, dias)}))
         filas["par"] = filas["codigo_item"] + "|" + filas["sucursal"]
         filas = filas.merge(pd.concat(extra, ignore_index=True), on=["par", "fecha_origen"], how="left", validate="one_to_one")
+        # venta_aa y venta_aa_rel vienen de features_par, como en el servicio; la de la matriz debe ser la misma
+        dif = (filas["venta_aa"] - filas["venta_aa_matriz"]).abs().max()
+        assert (filas["venta_aa"].isna() == filas["venta_aa_matriz"].isna()).all() and not dif > 1e-9, \
+            f"la venta del año anterior de las features difiere de la de la matriz: {dif}"
+        filas = filas.drop(columns="venta_aa_matriz")
         filas["rama"] = [hold.determinar_rama(r) for r in filas[["familia_modelo", "cond2_perecedero"]].to_dict("records")]
         # estratos al corte (últimos 365 días hábiles) y máscara de censura con la foto del DW
         vol = pd.Series(x[-365:].sum(axis=0), index=list(series))
@@ -148,7 +162,7 @@ class Operaciones:
         return filas
 
     def _especificacion(self, vigente):
-        return ("lgb", list(vigente["features"]) + FEATURES_EXTRA)
+        return ("lgb", features_receta(vigente["features"]))
 
     # ── evaluación walk-forward frente al vigente ──
     def evaluar(self):
@@ -181,7 +195,7 @@ class Operaciones:
         m[TARGET] = m["y"]
         vigente = joblib.load(self.repo / "models" / "nivel1_intermitente.joblib")
         entrenables = m[~m["enmascarada"]]
-        features = list(vigente["features"]) + FEATURES_EXTRA
+        features = features_receta(vigente["features"])
         paquetes = {}
         inter = entrenables[entrenables["rama"] == "intermitente"]
         mod = expl.entrenar("final", ("lgb", features), inter, vigente["hparams"])
@@ -205,6 +219,12 @@ class Operaciones:
             modelos = destino / "models"
             for rama, p in paquetes.items():
                 joblib.dump(p, modelos / f"nivel1_{rama}.joblib")
+            # el servicio exige que las features de los paquetes sean las de los parámetros (core/modelo_loader.py)
+            ruta_parametros = modelos / "nivel1_parametros_features.json"
+            parametros = json.loads(ruta_parametros.read_text())
+            if parametros["features"] != features:
+                parametros["features"] = features
+                ruta_parametros.write_text(json.dumps(parametros, indent=2, ensure_ascii=False) + "\n")
             metadata = json.loads((modelos / "nivel1_metadata.json").read_text())
             metadata.update({"hu": "INV-62", "fecha_generacion": datetime.now(UTC).isoformat(), "features": features,
                              "costos": COSTOS_SUPUESTOS, "alpha_negocio": ALPHA_NEGOCIO,
@@ -251,7 +271,7 @@ class Operaciones:
                              **({"rama_candidato": info["rama"]} if info.get("rama") else {}),
                              **({"error": info["error"][:500]} if info.get("error") else {})})
             mlflow.log_params({"version_fecha": version[0], "version_huella": version[1], "dw": str(self.dw),
-                               "receta": "LightGBM relativo, 14 features" + (f" + {len(FEATURES_EXTRA)} de calendario" if FEATURES_EXTRA else "")
+                               "receta": "LightGBM relativo, 14 features" + (f" + {', '.join(FEATURES_EXTRA)}" if FEATURES_EXTRA else "")
                                + ", máscara de censura"})
             if e:
                 mlflow.log_metrics({"mejora_costo": e["mejora_costo"], "costo_ic_bajo": e["costo_ic"][0], "costo_ic_alto": e["costo_ic"][1],

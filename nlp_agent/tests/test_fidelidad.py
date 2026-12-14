@@ -73,3 +73,32 @@ def test_sin_consultar_pide_consultar():
     """22-oct, v1-24: cifras inventadas sin ninguna herramienta; la corrección pide consultar."""
     v = verificar("ventas_totales: 1.234.567,89", "dame un reporte de ventas", [])
     assert v.sin_consultar and "sin consultar ninguna herramienta" in v.correccion()
+
+
+# ── INV-81: el cierre de un pronóstico que parte después de las ventas cargadas ──
+PRONOSTICO_HOY = {"fecha_dato": "2026-09-30", "fecha_operacion": "2026-12-13", "hoy": "2026-12-13",
+                  "ventana": {"desde": "2026-12-14", "hasta": "2026-12-28"}, "filas": [{"demanda": "683 unidades"}]}
+
+
+def test_cierre_del_pronostico_desde_hoy():
+    v = verificar("El pronóstico es de 683 unidades.", "", [PRONOSTICO_HOY])
+    assert v.cierre() == ("Pronóstico de los 15 días hábiles desde el 13 de diciembre (14 al 28 de diciembre). "
+                          "Ventas cargadas hasta el 30 de septiembre de 2026.")
+
+
+def test_el_cierre_del_pronostico_va_aunque_la_respuesta_diga_la_fecha_de_los_datos():
+    v = verificar("Son 683 unidades, con datos al 30 de septiembre.", "", [PRONOSTICO_HOY])
+    assert v.fecha is None and v.cierre().startswith("Pronóstico de los 15 días hábiles")
+
+
+def test_ventana_que_cambia_de_mes_y_de_anio():
+    p = {**PRONOSTICO_HOY, "fecha_operacion": "2026-12-28", "ventana": {"desde": "2026-12-29", "hasta": "2027-01-19"}}
+    assert "(29 de diciembre al 19 de enero de 2027)" in verificar("683", "", [p]).cierre()
+    p = {**PRONOSTICO_HOY, "fecha_operacion": "2026-11-20", "ventana": {"desde": "2026-11-21", "hasta": "2026-12-09"}}
+    assert "(21 de noviembre al 9 de diciembre)" in verificar("683", "", [p]).cierre()
+
+
+def test_sin_dias_sin_datos_el_cierre_es_el_de_siempre():
+    al_dia = {**PRONOSTICO_HOY, "fecha_operacion": "2026-09-30"}
+    assert verificar("683 unidades", "", [al_dia]).cierre() == "Datos al 30 de septiembre de 2026."
+    assert verificar("683 unidades", "", [{**PRONOSTICO_HOY, "ventana": None}]).cierre() == "Datos al 30 de septiembre de 2026."

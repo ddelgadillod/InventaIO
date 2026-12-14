@@ -4,7 +4,7 @@
 # La lanza el servicio inventaio-tareas en cada arranque (EventBridge enciende la máquina los lunes a las 6:00). A mano,
 # por Session Manager, como ec2-user:
 #   touch /opt/inventaio/tareas/no-apagar            # para que la máquina no se apague al terminar
-#   bash /opt/inventaio/repo/scripts/tareas/corrida.sh [--simular-deriva 1.6] [--sin-reentrenar]
+#   bash /opt/inventaio/repo/scripts/tareas/corrida.sh [--simular-deriva 1.6] [--simular-descalibracion 3] [--sin-reentrenar]
 #
 # Pasos. Cada uno deja su estado en el resumen; si uno falla, siguen los que no dependen de él:
 #   1. versión: el código del tag desplegado en producción (/inventaio/produccion/tag-actual), en un worktree aparte;
@@ -17,6 +17,10 @@
 #   5. reentrenamiento: reentrenar_nivel1.py con la regla vigente, con MLflow local (registro en el disco, copiado a S3
 #      después de cada corrida; artefactos en S3). Un candidato que pase la regla queda en candidatos/<fecha>/ con sus
 #      huellas: una persona abre el PR;
+#   5b. calibración (INV-73): una vez por mes de datos, la cobertura del pronóstico por rama y estrato con el comando del
+#      servicio de pronóstico (código de producción) contra la bodega de prueba, comparando también los lotes que guarda
+#      la máquina de producción cada lunes en predicciones/ del bucket de la bodega. MLflow como el reentrenamiento; los
+#      grupos fuera de tolerancia van a CloudWatch (alarma en infra/produccion/tareas.tf);
 #   6. deriva: scripts/tareas/deriva.py, publicada en CloudWatch (la alarma está en infra/produccion/tareas.tf);
 #   7. resumen: resultados/<fecha>/ con resumen.json y el registro, y un aviso por SNS con los estados, sin cifras.
 # El código del ETL, del modelo y de scripts/bd es el de producción; el de las tareas (este script, deriva.py, la
@@ -36,12 +40,15 @@ source "$T/config.env"          # TAREAS_BUCKET, TAREAS_BUCKET_BD y TAREAS_TEMA 
 ARTEFACTOS=${TAREAS_ARTEFACTOS:-s3://$TAREAS_BUCKET/mlflow/artefactos}
 
 SIMULAR=""
+SIMULAR_CAL=""
 REENTRENAR=1
 while [[ $# -gt 0 ]]; do
     case $1 in
         --simular-deriva) SIMULAR=$2; shift 2 ;;
+        --simular-descalibracion) SIMULAR_CAL=$2; shift 2 ;;
         --sin-reentrenar) REENTRENAR=0; shift ;;
-        *) echo "uso: corrida.sh [--simular-deriva FACTOR] [--sin-reentrenar]" >&2; exit 2 ;;
+        *) echo "uso: corrida.sh [--simular-deriva FACTOR] [--simular-descalibracion FACTOR] [--sin-reentrenar]" >&2
+           exit 2 ;;
     esac
 done
 
@@ -62,6 +69,27 @@ s3() { aws s3 "$@" --region "$REGION" --only-show-errors; }
 
 anotar fecha "$(texto "$FECHA")"
 anotar simulada "$(jq -n --arg s "$SIMULAR" 'if $s == "" then null else ($s | tonumber) end')"
+anotar calibracion_simulada "$(jq -n --arg s "$SIMULAR_CAL" 'if $s == "" then null else ($s | tonumber) end')"
+
+# MLflow local, para el reentrenamiento y la calibración: el registro en el disco, copiado a S3 al detenerlo
+REGISTRO=$T/mlflow/mlflow.db
+MLFLOW_PID=""
+mlflow_arrancar() {
+    [[ -n $MLFLOW_PID ]] && return 0
+    mkdir -p "$(dirname "$REGISTRO")"
+    [[ -f $REGISTRO ]] || s3 cp "s3://$TAREAS_BUCKET/mlflow/registro/mlflow.db" "$REGISTRO" 2>/dev/null || true
+    "$VENV/bin/mlflow" server --backend-store-uri "sqlite:///$REGISTRO" \
+        --default-artifact-root "$ARTEFACTOS" --host 127.0.0.1 --port "$PUERTO" --workers 1 \
+        >> "$DIR/mlflow.log" 2>&1 &
+    MLFLOW_PID=$!
+    for _ in $(seq 60); do curl -sf "http://127.0.0.1:$PUERTO/health" >/dev/null && break; sleep 2; done
+}
+mlflow_detener() {
+    [[ -n $MLFLOW_PID ]] || return 0
+    kill "$MLFLOW_PID" 2>/dev/null; wait "$MLFLOW_PID" 2>/dev/null
+    MLFLOW_PID=""
+    s3 cp "$REGISTRO" "s3://$TAREAS_BUCKET/mlflow/registro/mlflow.db"
+}
 
 # ── 1. Versión ──────────────────────────────────────
 paso "1. Versión de producción"
@@ -169,6 +197,7 @@ fi
 # internas (id_*), que en una carga desde cero no son las de producción, cargada durante meses. Lo demás, del
 # esquema a la vista que lee el servicio de pronóstico, debe coincidir (comprobado en local el 9-dic)
 EXCLUIR_HUELLA=${EXCLUIR_HUELLA:-H6}
+BODEGA_OK=0
 if [[ $ETL_OK == 1 ]]; then
     paso "4. Bodega de prueba"
     pw=$(openssl rand -hex 16)
@@ -187,7 +216,12 @@ if [[ $ETL_OK == 1 ]]; then
             # shellcheck source=/dev/null
             source scripts/bd/comun.sh
             huella "$DIR/huella-prueba.txt"
-        ) > "$DIR/bodega.log" 2>&1 && s3 cp "s3://$TAREAS_BUCKET_BD/volcados/produccion-inicial/huella.txt" "$DIR/huella-produccion.txt"; then
+        ) > "$DIR/bodega.log" 2>&1; then
+            # Cargada: queda viva para la calibración (paso 5b), que la borra
+            BODEGA_OK=1
+            BODEGA_URL=postgresql+psycopg2://inventaio_user:$pw@127.0.0.1:55432/inventaio
+        fi
+        if [[ $BODEGA_OK == 1 ]] && s3 cp "s3://$TAREAS_BUCKET_BD/volcados/produccion-inicial/huella.txt" "$DIR/huella-produccion.txt"; then
             comparar() { grep -v -E "^($(tr ' ' '|' <<< "$EXCLUIR_HUELLA")) " "$1" | sort; }
             distintas=$(diff <(comparar "$DIR/huella-produccion.txt") <(comparar "$DIR/huella-prueba.txt") \
                 | grep '^[<>]' | cut -c3- | cut -d'|' -f1 | sort -u | jq -Rsc 'split("\n") | map(select(. != ""))')
@@ -196,10 +230,12 @@ if [[ $ETL_OK == 1 ]]; then
             echo "Huella de la bodega de prueba: $estado ($n comprobaciones; sin $EXCLUIR_HUELLA)"
             anotar bodega "$(jq -n --arg e "$estado" --argjson n "$n" --arg x "$EXCLUIR_HUELLA" --argjson d "$distintas" \
                 '{estado: $e, comprobaciones: $n, excluidas: $x, distintas: $d}')"
+        elif [[ $BODEGA_OK == 1 ]]; then
+            fallo bodega "la bodega de prueba cargó, pero no se pudo bajar la huella de producción"
         else
-            fallo bodega "la carga o la huella de la bodega de prueba fallaron (bodega.log)"
+            fallo bodega "la carga de la bodega de prueba falló (bodega.log)"
         fi
-        docker rm -f bodega-prueba >/dev/null 2>&1 || true
+        [[ $BODEGA_OK == 1 ]] || docker rm -f bodega-prueba >/dev/null 2>&1 || true
     else
         fallo bodega "no arrancó el PostgreSQL temporal"
     fi
@@ -208,13 +244,7 @@ fi
 # ── 5. Reentrenamiento ──────────────────────────────
 if [[ $ETL_OK == 1 && $REENTRENAR == 1 ]]; then
     paso "5. Reentrenamiento"
-    REGISTRO=$T/mlflow/mlflow.db
-    [[ -f $REGISTRO ]] || s3 cp "s3://$TAREAS_BUCKET/mlflow/registro/mlflow.db" "$REGISTRO" 2>/dev/null || true
-    "$VENV/bin/mlflow" server --backend-store-uri "sqlite:///$REGISTRO" \
-        --default-artifact-root "$ARTEFACTOS" --host 127.0.0.1 --port "$PUERTO" --workers 1 \
-        > "$DIR/mlflow.log" 2>&1 &
-    mlflow_pid=$!
-    for _ in $(seq 60); do curl -sf "http://127.0.0.1:$PUERTO/health" >/dev/null && break; sleep 2; done
+    mlflow_arrancar
     inicio=$SECONDS
     MLFLOW_TRACKING_URI=http://127.0.0.1:$PUERTO MLFLOW_DISABLE_AGENT_HINT=1 PYTHONUNBUFFERED=1 \
         "$PY" "$VERSION_DIR/notebooks/reentrenar_nivel1.py" --dw "$DW" --repo "$VERSION_DIR" --base HEAD \
@@ -239,9 +269,44 @@ if [[ $ETL_OK == 1 && $REENTRENAR == 1 ]]; then
     else
         fallo reentrenamiento "salió con $codigo (reentrenamiento.log)"
     fi
-    kill "$mlflow_pid" 2>/dev/null; wait "$mlflow_pid" 2>/dev/null
-    s3 cp "$REGISTRO" "s3://$TAREAS_BUCKET/mlflow/registro/mlflow.db"
 fi
+
+# ── 5b. Calibración del pronóstico (INV-73) ─────────
+# El comando del servicio de pronóstico con el código del tag de producción, contra la bodega de prueba (la de producción
+# cargada desde cero). Solo calcula cuando cambian los datos, el modelo o los lotes guardados; si no, devuelve el último
+# resultado. En cada corrida publica en CloudWatch los grupos fuera de tolerancia del último resultado
+if [[ $BODEGA_OK == 1 ]]; then
+    paso "5b. Calibración del pronóstico"
+    if [[ ! -f $VERSION_DIR/ml_service/prediccion/calibracion.py ]]; then
+        echo "El tag $tag no trae la calibración (INV-73): se omite"
+        anotar calibracion '{"estado": "no disponible en la versión"}'
+    else
+        mlflow_arrancar
+        GUARDADAS=$T/predicciones
+        mkdir -p "$GUARDADAS"
+        s3 sync "s3://$TAREAS_BUCKET_BD/predicciones/" "$GUARDADAS/" \
+            || echo "AVISO: no se pudieron bajar los lotes guardados; se calcula con las predicciones reconstruidas"
+        if (
+            cd "$VERSION_DIR/ml_service"
+            export CALIBRACION_BD=$BODEGA_URL MODELOS_DIR=$VERSION_DIR/models MLFLOW_DISABLE_AGENT_HINT=1 PYTHONUNBUFFERED=1
+            "$PY" -m prediccion.calibracion --mlflow "http://127.0.0.1:$PUERTO" --salida "$DIR/calibracion.json" \
+                --guardadas "$GUARDADAS" ${SIMULAR_CAL:+--simular-descalibracion "$SIMULAR_CAL"}
+        ) > "$DIR/calibracion.log" 2>&1; then
+            grep -E '^(calibración|sin datos nuevos)' "$DIR/calibracion.log" | tail -n 1
+            anotar calibracion "$(jq '{estado, fuente, fuera, mes_evaluado, reutilizado, simulada, run_id,
+                acciones: [.acciones[].rama]}' "$DIR/calibracion.json")"
+            if [[ ${TAREAS_PUBLICAR:-1} == 1 ]]; then
+                aws cloudwatch put-metric-data --region "$REGION" --namespace InventAIo/Tareas \
+                    --metric-name CalibracionGruposFuera --unit None --value "$(jq .fuera "$DIR/calibracion.json")" \
+                    || echo "AVISO: no se pudo publicar la calibración en CloudWatch"
+            fi
+        else
+            fallo calibracion "salió con error (calibracion.log: $(tail -n 2 "$DIR/calibracion.log" | tr '\n' ' ' | cut -c1-200))"
+        fi
+    fi
+fi
+mlflow_detener
+docker rm -f bodega-prueba >/dev/null 2>&1 || true
 
 # ── 6. Deriva ───────────────────────────────────────
 if [[ $ETL_OK == 1 ]]; then
@@ -261,12 +326,16 @@ paso "7. Resumen"
 anotar fallas "$FALLAS"
 jq . "$RESUMEN"
 s3 cp "$RESUMEN" "s3://$TAREAS_BUCKET/resultados/$FECHA/resumen.json"
-for f in corrida.log etl.log bodega.log reentrenamiento.log deriva.json; do
+for f in corrida.log etl.log bodega.log reentrenamiento.log calibracion.log calibracion.json deriva.json; do
     [[ -f $DIR/$f ]] && s3 cp "$DIR/$f" "s3://$TAREAS_BUCKET/resultados/$FECHA/$f"
 done
 mensaje=$(jq -r '"Corrida \(.fecha): \(if .fallas == 0 then "sin fallas" else "\(.fallas) falla(s)" end)\n" +
     "Entrada: \(.entrada.estado // "-")\nETL: \(.etl.estado // "-") (\(.etl.iguales // "-") de \(.etl.total // "-") iguales a la referencia)\n" +
     "Bodega de prueba: \(.bodega.estado // "-")\nReentrenamiento: \(.reentrenamiento.estado // "-")\n" +
+    "Calibración: \(.calibracion.estado // "-")" +
+    "\(if (.calibracion.acciones // []) != [] then " (acción registrada para \(.calibracion.acciones | join(", ")))" else "" end)" +
+    "\(if .calibracion.reutilizado then " (sin datos nuevos)" else "" end)" +
+    "\(if .calibracion_simulada then " (simulada)" else "" end)\n" +
     "Deriva: \(.deriva.nivel // "-")\(if .simulada then " (simulada)" else "" end)\n" +
     "Detalle en resultados/\(.fecha)/ del bucket de las tareas."' "$RESUMEN")
 aws sns publish --region "$REGION" --topic-arn "$TAREAS_TEMA" --subject "InventAI/o: tareas de la semana" \

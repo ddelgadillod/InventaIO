@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { Bar, BarChart, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Info, Search, Sparkles } from 'lucide-react'
 import { getInventarioDetalle, getProductos, getVentasProducto, predecir } from '../api/client'
+import { useAuth } from '../api/AuthContext'
 import { useSucursal } from '../hooks/useSucursal'
 import { useConsulta } from '../hooks/useConsulta'
 import SucursalSelector from '../components/SucursalSelector'
 import EstadoConsulta from '../components/EstadoConsulta'
+import TarjetaCalibracion from '../components/TarjetaCalibracion'
 import { fmtCantidad, fmtCantidadConUnidad, fmtConteo, fmtDecimal, fmtFecha } from '../utils/formato'
 import { barrasPronostico } from '../utils/graficas'
 import {
@@ -37,6 +39,7 @@ const TONO_RIESGO = { urgente: 'rojo', alta: 'ambar', normal: 'verde', inconsist
 const TONO_ESTADO = { critico: 'rojo', bajo: 'ambar', ok: 'verde', inconsistencia: 'violeta' }
 
 export default function Predicciones() {
+  const { user } = useAuth()
   const { sucursalId, rawSucursalId, setSucursalId, showSelector, sucursalNombre } = useSucursal()
   const [producto, setProducto] = useState(null)
   // INV-79: fechas elegidas; vacías, los 15 días hábiles desde hoy
@@ -115,8 +118,13 @@ export default function Predicciones() {
 
           {prediccion.datos && (
             <p className="text-xs text-slate-400">
-              Features al {fmtFecha(prediccion.datos.fecha_features)}
-              {prediccion.datos.dias_habiles_sin_datos > 0 && ` · Pronóstico desde el ${fmtFecha(prediccion.datos.fecha_operacion)}`}
+              {/* INV-81: con días sin datos, el periodo del pronóstico (desde la fecha de la consulta) y hasta cuándo hay
+                  ventas cargadas, para que no parezca un pronóstico de la fecha de los datos */}
+              {prediccion.datos.dias_habiles_sin_datos > 0
+                ? `Pronóstico de los ${HORIZONTE_DIAS_HABILES} días hábiles desde el ${fmtFecha(prediccion.datos.fecha_operacion)} `
+                  + `(${fmtFecha(prediccion.datos.ventana_desde)} al ${fmtFecha(prediccion.datos.ventana_hasta)}) · `
+                  + `Ventas cargadas hasta el ${fmtFecha(prediccion.datos.fecha_datos ?? prediccion.datos.fecha_features)}`
+                : `Features al ${fmtFecha(prediccion.datos.fecha_features)}`}
               {' · '}Modelo entrenado el {fmtFecha(prediccion.datos.modelo_entrenado_en)}
             </p>
           )}
@@ -124,6 +132,9 @@ export default function Predicciones() {
       ) : (
         <Ayuda falta={{ producto: producto === null, sucursal: sucursalId === null }} />
       )}
+
+      {/* INV-73: la calibración del modelo, global y sin detalle por sucursal, es solo del gerente */}
+      {user?.rol === 'gerente' && <TarjetaCalibracion />}
     </div>
   )
 }

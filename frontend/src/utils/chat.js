@@ -98,6 +98,15 @@ export function etapaDe(msg) {
  * completa (con su respuesta) y la pregunta nueva al final. Se recorta a lo que
  * acepta el Core API: 13 mensajes y 16.000 caracteres, siempre desde el más viejo.
  */
+// INV-37: los mensajes de una conversación guardada (GET /api/chat/conversaciones/{id}) como los del chat: las
+// respuestas con su texto, sus bloques de datos y si fueron de respaldo, ya terminadas
+export function mensajesGuardados(conversacion) {
+  return conversacion.mensajes.map(m => (m.rol === 'usuario'
+    ? mensajeUsuario(m.texto)
+    : { ...mensajeAgenteVacio(), texto: m.texto, datos: m.bloques ?? [], respaldo: Boolean(m.respaldo), terminado: true }))
+    .slice(-MAX_MENSAJES_GUARDADOS)
+}
+
 export function historialParaEnviar(mensajes) {
   const salida = []
   for (let i = 0; i < mensajes.length; i++) {

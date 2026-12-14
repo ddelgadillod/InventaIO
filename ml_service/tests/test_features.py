@@ -166,3 +166,43 @@ def test_determinar_rama_suave_perecedero():
 
 def test_determinar_rama_suave_no_perecedero():
     assert determinar_rama(pd.Series({"familia_modelo": "suave", "cond2_perecedero": 0})) == "suave_no_perecedero"
+
+
+# ── INV-75: rango de días y meses en un evento de calendario ──
+def test_evento_entre_con_meses_solo_en_sus_dias_y_meses():
+    """«entre» activa los días del rango y `meses` lo limita: la primera semana de febrero sí, la de enero no."""
+    from prediccion.features import _evento_activo
+
+    dias = pd.date_range("2026-01-01", "2026-02-28", freq="D")
+    marcas = marcas_calendario(dias)
+    evento = {"evento": "Primera semana (1-7)", "factor": 1.4, "columna": "dia", "operador": "entre",
+              "valor": [1, 7], "meses": list(range(2, 12))}
+    activo = pd.Series(_evento_activo(marcas, evento), index=dias)
+    assert list(activo[activo].index) == list(pd.date_range("2026-02-01", "2026-02-07"))
+
+
+def test_evento_entre_sin_meses_aplica_todo_el_anio():
+    from prediccion.features import _evento_activo
+
+    dias = pd.date_range("2026-01-10", "2026-01-20", freq="D")
+    evento = {"evento": "Quincena (15-17)", "factor": 0.9, "columna": "dia", "operador": "entre", "valor": [15, 17]}
+    activo = pd.Series(_evento_activo(marcas_calendario(dias), evento), index=dias)
+    assert list(activo[activo].index.day) == [15, 16, 17]
+
+
+def test_los_eventos_de_siempre_dan_el_mismo_factor():
+    """Los parámetros del paquete actual no usan «entre» ni `meses`: su factor no cambia (paridad)."""
+    habiles = pd.date_range("2026-01-02", "2026-03-31", freq="B")
+    cal = Calendario(habiles=habiles, marcas=marcas_calendario(pd.date_range("2026-01-01", "2026-04-30")))
+    dias = cal.proximos_habiles("2026-02-10", 15)
+    m = cal.marcas.reindex(dias)
+    esperado = np.where(m["es_quincena"], 0.9, 1.0) * np.where(m["dia"] <= 3, 1.3, 1.0) * np.where(m["dia"] >= 28, 0.93, 1.0)
+    assert factor_calendario(cal, "2026-02-10", PARAMETROS) == pytest.approx(float(esperado.mean()))
+
+
+def test_operador_desconocido_falla():
+    from prediccion.features import _evento_activo
+
+    with pytest.raises(ValueError, match="operador desconocido"):
+        _evento_activo(marcas_calendario(pd.date_range("2026-01-01", "2026-01-05")),
+                       {"columna": "dia", "operador": "<>", "valor": 1})

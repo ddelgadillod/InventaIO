@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "fecha_preregistro": "2026-12-14",
+  "estado": "preregistrado antes de calcular la lista de estacionales por temporada y antes de entrenar o evaluar cualquier candidato",
+  "hu": "INV-81",
+  "proposito": "Medir si la venta del año anterior en la misma ventana, como variable del modelo o como piso del pronóstico de los productos estacionales, mejora la rama intermitente del Nivel 1 en la temporada navideña, frente a la receta vigente reentrenada con los mismos datos. Además, reestimar el ajuste por estrato de la rama intermitente (tarea 7, acción registrada de INV-73).",
+  "decision_usuario": "13-dic: regla de estacional del 50 % que repite en dos años; dos caminos (venta del año anterior como variable y piso estacional; el calendario solo para estacionales queda fuera); los dos escenarios (con las ventas al día se elige y con desfase se reporta); el mensaje con el periodo y las ventas cargadas. 14-dic: aprobadas las propuestas técnicas de docs/INV-81-requerimientos.md.",
+  "advertencias": [
+    "La regla de estacional y el umbral del 50 % se eligieron el 13-dic mirando las ventas mensuales de 2023 a 2025, que incluyen las dos temporadas evaluadas. La lista que usa cada temporada se calcula solo con las ventas anteriores a su inicio.",
+    "Los orígenes de la temporada 2025 (confirmación) ya los usaron las exploraciones de INV-63 e INV-75, y el hallazgo del 13-dic miró el pronóstico del 14 al 28-dic-2025 de tres productos. Ningún candidato se elige con ellos.",
+    "No hay ventas de noviembre y diciembre de 2022: la temporada 2023 no tiene año anterior y no se evalúa.",
+    "Pocos productos estacionales entran a la evaluación (64 en la temporada 2024 y 88 en la 2025, según la revisión): los intervalos serán anchos."
+  ],
+  "datos": {
+    "dw": "data/processed_real/evaluacion_inv75 (la bodega de evaluación de INV-75: la serie 2022-2025 de INV-63, que pasa su compuerta, y las ventas 2026 hasta el 30-sep)",
+    "matriz": "<dw>/exploracion_2026/matriz_exploracion.parquet (la de la exploración de INV-63, reconstruida para INV-75), con la venta del año anterior recalculada",
+    "rama": "solo la rama intermitente; las suaves siguen con su paquete",
+    "estratos": "los del paquete congelado (corte 2025-12-31)"
+  },
+  "definiciones": {
+    "estacional": "Producto (todas las sucursales juntas) con al menos 30 unidades en el periodo de medición, cuyo promedio de unidades por mes calendario (contando solo los años en que el negocio tiene ventas de ese mes) concentra al menos el 50 % en dos meses seguidos (diciembre y enero cuentan como seguidos), y que vendió en esos dos meses en al menos min(2, temporadas con datos de esos dos meses) temporadas. Periodo de medición: desde el 2-ene-2022 hasta el día anterior al inicio de la temporada evaluada (31-oct). Por el hueco de 2022, para la temporada 2024 un producto de noviembre y diciembre solo tiene una temporada con datos (2023) y le basta con esa.",
+    "venta_anio_anterior": "Unidades del par en las fechas de la ventana objetivo menos 364 días. Sin dato si en esas fechas hay menos de 10 días hábiles del negocio (corrige la función de la exploración de INV-63, que daba 0 en el hueco de nov-dic 2022).",
+    "crecimiento": "Unidades netas de todo el negocio en los 60 días hábiles que terminan en el último dato, divididas por las unidades de las mismas fechas menos 364 días; 1 si ese año anterior no tiene datos.",
+    "piso": "En las filas de productos estacionales con venta del año anterior: la mediana y el cuantil de negocio pasan a max(pronóstico, factor x crecimiento x venta del año anterior)."
+  },
+  "desviaciones": [
+    {
+      "id": 1,
+      "fecha": "2026-12-14",
+      "momento": "después de la confirmación de VF (entra: E1, E2 y E3 se cumplen) y antes de integrar",
+      "que": "Se confirma también F (el piso sobre P0, con el factor de la búsqueda) en la temporada 2025, con las mismas reglas E1 a E3 y una sola vez. Es un segundo uso de los orígenes de confirmación, declarado.",
+      "motivo": "Decisión del usuario del 14-dic: VF entra a la receta y al servicio, y mientras su paquete no supere al congelado con la regla de promoción de INV-62, el servicio aplica el piso sobre el paquete que sirve, que es F. F no se había confirmado por separado."
+    }
+  ],
+  "temporadas": {
+    "busqueda": {"temporada": 2024, "origenes_desde": "2024-11-01", "origenes_hasta": "2025-01-15", "origenes_esperados": 5, "estacionales_hasta": "2024-10-31"},
+    "confirmacion": {"temporada": 2025, "origenes_desde": "2025-11-01", "origenes_hasta": "2026-01-15", "origenes_esperados": 5, "estacionales_hasta": "2025-10-31"},
+    "purge": "el entrenamiento de cada temporada usa las filas cuya ventana objetivo termina en o antes de su primer origen",
+    "confirmacion_futura": "temporada 2026 (orígenes del 1-nov-2026 al 15-ene-2027) con el candidato que entre, cuando se carguen sus ventas; se corre una sola vez con estas mismas reglas"
+  },
+  "candidatos": [
+    {"id": "P0", "nombre": "receta vigente reentrenada", "detalle": "LightGBM cuantílico relativo (y/base, base = nivel_medio_60d*15 + 1), las 14 variables y los hiperparámetros del paquete, split-CQR por estrato"},
+    {"id": "V", "nombre": "venta del año anterior como variable", "detalle": "P0 más venta_aa_rel = venta del año anterior / base (sin dato cuando no la hay)"},
+    {"id": "F", "nombre": "piso estacional", "detalle": "P0 con el piso en los productos estacionales; el factor se elige en la búsqueda entre 0,5, 0,75 y 1 por el menor costo de los estacionales"},
+    {"id": "VF", "nombre": "variable y piso", "detalle": "V con el piso; su factor se elige igual que el de F"}
+  ],
+  "calibracion": "split-CQR por estrato con el 20 % más reciente del entrenamiento (fit purgado), como en la exploración de INV-63; un estrato con menos de 200 filas de calibración usa el ajuste global",
+  "metricas": {
+    "costo": "0,25 por unidad faltante y 0,03 por unidad sobrante del cuantil de negocio (alpha 0,893)",
+    "wape": "de la mediana, se reporta",
+    "cobertura": "fracción de filas con y <= cuantil de negocio",
+    "ic": "IC95 por bootstrap de productos (B = 2000, semilla 0)",
+    "subconjuntos": "estacionales: filas de la rama intermitente de los productos de la lista de esa temporada; resto: las demás filas de la rama intermitente en los mismos orígenes"
+  },
+  "regla_seleccion": "Sobre las filas de la temporada 2024: se elige el candidato de menor costo en los estacionales que (a) mejora el costo de los estacionales frente a P0 con IC95 por encima de 0, (b) no empeora el costo del resto (extremo alto del IC de la mejora >= 0) y (c) deja la cobertura de la rama intermitente con |cobertura - 0,893| <= 0,05. Si ninguno cumple, no se adopta nada y no se corre la confirmación. La selección se registra en MLflow antes de tocar la temporada 2025.",
+  "reglas_confirmacion": [
+    {"id": "E1", "que": "costo de los estacionales del elegido frente a P0 entrenado con los mismos datos", "criterio": "mejora con IC95 > 0"},
+    {"id": "E2", "que": "costo del resto", "criterio": "no peor: extremo alto del IC de la mejora >= 0"},
+    {"id": "E3", "que": "calibración", "criterio": "|cobertura - 0,893| <= 0,05 en la rama intermitente"}
+  ],
+  "veredicto": "Si E1, E2 y E3 se cumplen, el candidato entra: F al servicio de predicción (sin paquete nuevo); V o VF a la receta del reentrenamiento y al servicio, y su paquete llega a producción solo si supera al congelado con la regla de promoción de INV-62. Si alguna falla, no entra y se documenta por qué.",
+  "escenario_desfase": {
+    "decide": false,
+    "que": "Para cada temporada, las variables con los datos hasta el último origen de la rejilla antes de octubre (2024-09-19 y 2025-09-17) y la ventana objetivo en cada origen de la temporada, como el pronóstico de hoy con las ventas cargadas al 30-sep. Modelos entrenados con las filas cuya ventana termina en o antes de esa fecha; los factores del piso, los de la búsqueda; la lista de estacionales, la de cada temporada. Se reportan el costo de los estacionales y del resto y la cobertura de P0, V, F y VF."
+  },
+  "ejemplo_diciembre": "Los productos del hallazgo del 13-dic en la sucursal principal, con los datos al 30-sep-2026 y la ventana de los 15 días hábiles desde el 13-dic-2026: el pronóstico del paquete congelado y el del elegido, si lo hay.",
+  "tarea_7": {
+    "que": "Ajuste conformal por estrato de la rama intermitente reestimado sobre el modelo del paquete congelado, sin reentrenarlo",
+    "estimacion": "orígenes del 2026-01-01 al 2026-06-30, con las filas cuya ventana termina en o antes del primer origen de la evaluación",
+    "evaluacion": "orígenes del 2026-07-01 al 2026-09-30",
+    "regla": "entra si la cabeza queda con |cobertura - 0,893| <= 0,05, ningún otro estrato con al menos 200 filas sale de ese margen y el costo de la rama no empeora (extremo alto del IC de la mejora >= 0). Si entra, cambia el paquete y va con el lote a producción."
+  },
+  "reportes_sin_decision": [
+    "la lista de estacionales de cada temporada, con su peso en unidades, valor y costo",
+    "los cuatro candidatos en la búsqueda, con el WAPE",
+    "el escenario con desfase",
+    "el ejemplo de diciembre de 2026",
+    "la mejora por origen"
+  ],
+  "compromisos": [
+    "la temporada 2025 no se usa para elegir candidatos, factores ni la lista de estacionales",
+    "la confirmación se corre una sola vez, después de registrar la selección; un error de código que obligue a repetirla se documenta con el motivo",
+    "el resultado se reporta completo, cumpla o no, en docs/ y en MLflow"
+  ],
+  "mlflow": "experimento EDA-fix-nivel1-21-temporada-2026: runs preregistro_temporada_v1 (este archivo), estacionales, busqueda, confirmacion, desfase, ejemplo y ajuste_estratos"
+}

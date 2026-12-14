@@ -12,6 +12,7 @@
 
 import { informarRespuesta } from '../hooks/useConexion'
 import { CABECERA_GUARDADO, borrarDatosGuardados } from '../utils/pwa'
+import { suscripcionActual } from '../utils/push'
 
 const BASE = '/api'
 
@@ -203,6 +204,8 @@ export async function login(email, password) {
 }
 
 export async function logout() {
+  // INV-71: este dispositivo deja de recibir las notificaciones de esta persona (antes de cerrar: necesita el token)
+  await olvidarPushDelDispositivo()
   try {
     // El refresh token se lee al enviar: si el token de acceso venció, la renovación cambia los dos antes de repetir
     await apiFetch('/auth/logout', {
@@ -261,6 +264,35 @@ export function marcarNotificacion(id, op) {
 
 export function marcarTodasNotificaciones(op) {
   return apiFetch('/notificaciones/leidas', { ...op, method: 'POST' })
+}
+
+// ── Notificaciones push (INV-71) ──
+// La clave pública VAPID para suscribirse; 503 si el ambiente no tiene push
+export function getClavePush(op) {
+  return apiFetch('/push/clave', op)
+}
+
+// Cuántos dispositivos del usuario reciben notificaciones
+export function getDispositivosPush(op) {
+  return apiFetch('/push/suscripciones', op)
+}
+
+// La suscripción del navegador (PushSubscription.toJSON()); la misma dirección se actualiza
+export function suscribirPush(suscripcion, op) {
+  return apiFetch('/push/suscripciones', { ...op, method: 'POST', body: suscripcion })
+}
+
+export function bajaPush(endpoint, op) {
+  return apiFetch('/push/suscripciones', { ...op, method: 'DELETE', body: { endpoint } })
+}
+
+// Al cerrar sesión: se borra la suscripción en el servidor y en el navegador. Si el servidor no responde, la del
+// navegador se borra igual: el servicio de push dirá que venció y el Core API la quitará en el próximo envío
+async function olvidarPushDelDispositivo() {
+  const suscripcion = await suscripcionActual()
+  if (!suscripcion) return
+  try { await bajaPush(suscripcion.endpoint, { timeoutMs: 5000 }) } catch { /* se borra del navegador igual */ }
+  try { await suscripcion.unsubscribe() } catch { /* no hay más que hacer */ }
 }
 
 export function cambiarPassword(actual, nueva, op) {
@@ -370,6 +402,35 @@ export function getAlertasML({ tipo, urgencia, origen, categoria, sucursalId, pa
 
 // ── ML (INV-26 e INV-27) ───────────────────────────
 // Pronóstico por ids, como Release 1 (G2). INV-79: fechaInicio y fechaFin (AAAA-MM-DD), opcionales
+// ── Historial de conversaciones con Vera (INV-37) ──
+// La decisión del usuario y el aviso de privacidad vigente (versión, plazo y responsable)
+export function getConsentimientoHistorial(op) {
+  return apiFetch('/chat/consentimiento', op)
+}
+
+// Guardar o no guardar; pasar a «No guardar» borra lo guardado
+export function cambiarConsentimientoHistorial(aceptado, op) {
+  return apiFetch('/chat/consentimiento', { ...op, method: 'PUT', body: { aceptado } })
+}
+
+export function getConversaciones(op) {
+  return apiFetch('/chat/conversaciones', op)
+}
+
+export function getConversacion(id, op) {
+  return apiFetch(`/chat/conversaciones/${id}`, op)
+}
+
+export function borrarConversacion(id, op) {
+  return apiFetch(`/chat/conversaciones/${id}`, { ...op, method: 'DELETE' })
+}
+
+// INV-73: la calibración del pronóstico en el último mes con ventas (solo el gerente). La primera vez tras datos nuevos
+// responde estado_calculo=calculando: la tarjeta vuelve a consultar
+export function getCalibracion(op) {
+  return apiFetch('/ml/calibracion', op)
+}
+
 export function predecir({ idProducto, idSucursal, fechaInicio, fechaFin }, op) {
   return apiFetch('/ml/predict', {
     ...conTimeoutML(op),

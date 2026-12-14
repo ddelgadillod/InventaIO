@@ -78,22 +78,46 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
   Vuelve al tag anterior y corre el humo.
 - **La salida completa** de cada despliegue queda en Session Manager → Run Command → historial. El registro público de GitHub solo muestra el resultado.
 
+**Antes de la primera versión con INV-37** (historial de conversaciones con Vera), en CloudShell:
+- **El responsable del aviso de privacidad**, en los dos ambientes. Son datos personales, así que no van al repositorio; `desplegar.sh` los pasa a la aplicación. Sin ellos, el aviso dice «pendiente».
+  ```bash
+  for amb in staging produccion; do
+    aws ssm put-parameter --region us-east-2 --type String --name /inventaio/$amb/responsable-nombre --value '<nombre>'
+    aws ssm put-parameter --region us-east-2 --type String --name /inventaio/$amb/responsable-correo --value '<correo>'
+  done
+  ```
+- **La regla de vencimiento de las copias semanales** (`infra/produccion/bd.tf`). El bucket no lo crea OpenTofu: antes del apply, ver si ya tiene reglas, porque el recurso las reemplaza. Con `aws s3api get-bucket-lifecycle-configuration --bucket <bucket>`, la respuesta `NoSuchLifecycleConfiguration` indica que no tiene ninguna.
+
 ## 3. Copias y restauración
 
 | Copia | Dónde | Cuánto dura | Cómo se repone |
 | --- | --- | --- | --- |
 | Automática de RDS | RDS, cada día de 2:00 a 2:30 | 7 días, a cualquier minuto | Restauración a un punto en el tiempo, a una instancia nueva |
-| Semanal | `s3://<bucket>/volcados/produccion-semanal-<fecha>/`, cifrada; dw y app | Hasta que se borre | `restaurar_staging.sh --recargar produccion-semanal-<fecha>`, en la máquina |
+| Semanal | `s3://<bucket>/volcados/produccion-semanal-<fecha>/`, cifrada; dw y app | 90 días (INV-37: el app lleva el historial de Vera) | `restaurar_staging.sh --recargar produccion-semanal-<fecha>`, en la máquina |
 | Disco de la máquina | Instantánea diaria a las 22:30 | 7 días | Una máquina nueva desde la instantánea |
 
 **La copia semanal** la hace `scripts/bd/copia_semanal.sh` los domingos a las 3:00 de Bogotá, con el temporizador que instala el primer arranque. Con el horario, la máquina está apagada a esa hora y la copia corre al encender el lunes, porque el temporizador recupera las corridas perdidas.
 - Próxima corrida: `systemctl list-timers inventaio-copia-semanal.timer`.
 - Qué hizo: `journalctl -u inventaio-copia-semanal`.
 - A mano: `bash /opt/inventaio/repo/scripts/bd/copia_semanal.sh`.
+
+**El guardado de las predicciones servidas** (INV-73) lo hace `scripts/guardar_predicciones.sh` los lunes a las 14:00 de Bogotá, dentro del horario. Pide al servicio de pronóstico el lote de lo que sirve ese día y lo sube cifrado a `predicciones/` del bucket de la bodega, para que la corrida mensual de la calibración lo compare con lo vendido cuando lleguen las ventas. En una máquina preparada antes de INV-73, el temporizador se instala volviendo a correr `despliegue/preparar_k3s.sh` (sección del primer arranque) o a mano: `sudo install -m 644 /opt/inventaio/repo/despliegue/systemd/inventaio-predicciones.{service,timer} /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now inventaio-predicciones.timer`.
+- Próxima corrida: `systemctl list-timers inventaio-predicciones.timer`.
+- Qué hizo: `journalctl -u inventaio-predicciones`.
+- A mano: `bash /opt/inventaio/repo/scripts/guardar_predicciones.sh`.
+- Necesita el permiso de escritura en `predicciones/` del rol de la máquina (infra, paso 3 de INV-73).
 - Si la máquina se creó antes de este PR, el temporizador se instala así (es idempotente):
   ```bash
   git -C /opt/inventaio/repo pull --ff-only
   sudo AMBIENTE=produccion bash /opt/inventaio/repo/despliegue/preparar_k3s.sh
+  ```
+
+**El resumen diario de alertas por push** (INV-71) lo envía `scripts/push_resumen.sh` de lunes a sábado a las 13:15 de Bogotá, cuando producción acaba de encender. Corre `python -m push.resumen` en el pod del Core API: a cada persona con las notificaciones activas y alertas críticas en su alcance le llega «Tienes N alertas críticas en …»; sin críticas, no se envía nada. La clave VAPID la genera el primer despliegue de una versión con INV-71 y la guarda en `/inventaio/produccion/vapid-privada`; no hay que crearla a mano. El temporizador se instala como el del lote: con `preparar_k3s.sh` (las mismas dos líneas de arriba) o a mano: `git -C /opt/inventaio/repo pull --ff-only && sudo install -m 644 /opt/inventaio/repo/despliegue/systemd/inventaio-push-resumen.{service,timer} /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now inventaio-push-resumen.timer`.
+- Próxima corrida: `systemctl list-timers inventaio-push-resumen.timer`.
+- Qué hizo: `journalctl -u inventaio-push-resumen` (solo conteos, nunca el texto).
+- A mano, con la versión desplegada (también en staging, donde no hay temporizador; en domingo, con `--forzar`). La lectura del tag va dentro de las comillas simples, porque `estado/` solo la lee ec2-user:
+  ```bash
+  sudo -u ec2-user env HOME=/home/ec2-user bash -c 'bash /opt/inventaio/versiones/$(cat /opt/inventaio/estado/actual)/scripts/push_resumen.sh --forzar'
   ```
 
 **Probar la restauración** (caso de prueba «Restauración»). Se restaura la RDS en una instancia aparte y se comparan las huellas. Cuesta unos centavos por hora.
@@ -165,6 +189,7 @@ Es la parte de MLOps de la propuesta de la Actividad 15 del Taller 3. Se sumó a
 | 3. ETL | Corre la cadena completa de `etl_real` | Sus 15 archivos son iguales a la referencia (`scripts/tareas/referencia/`) |
 | 4. Bodega de prueba | Carga el resultado en un PostgreSQL temporal de la máquina | Su huella coincide con la de producción. No se compara H6, que suma las filas con sus claves internas |
 | 5. Reentrenamiento | `reentrenar_nivel1.py` con la regla vigente, con MLflow en la máquina (artefactos en S3) | Termina. Si un candidato pasa la regla, queda en `candidatos/<fecha>/` y una persona abre el PR |
+| 5b. Calibración (INV-73) | La cobertura del pronóstico por rama y estrato en el último mes con ventas (`python -m prediccion.calibracion`, código de producción), contra la bodega de prueba y con los lotes de `predicciones/`. Solo calcula cuando cambian los datos, el modelo o los lotes | Publica en CloudWatch los grupos fuera de ±0,05; la alarma `inventaio-produccion-calibracion` avisa con uno o más. La acción registrada está en `calibracion.json` |
 | 6. Deriva | PSI de 5 variables entre las últimas 8 semanas y las 52 anteriores | Publica en CloudWatch; la alarma avisa por encima de 0,25 |
 | 7. Resumen | `resultados/<fecha>/` y un correo con los estados | — |
 
@@ -188,6 +213,15 @@ Es la parte de MLOps de la propuesta de la Actividad 15 del Taller 3. Se sumó a
    bash /opt/inventaio/repo/scripts/tareas/corrida.sh --simular-deriva 1.6 --sin-reentrenar
    rm /opt/inventaio/tareas/no-apagar && sudo systemctl poweroff
    ```
+
+5. **La alarma de la calibración** (INV-73): igual que la de deriva, con lo vendido multiplicado por 3 para que el pronóstico quede corto. Debe llegar el correo de `inventaio-produccion-calibracion`. La corrida siguiente publica el resultado real.
+   ```bash
+   sudo -iu ec2-user
+   touch /opt/inventaio/tareas/no-apagar
+   bash /opt/inventaio/repo/scripts/tareas/corrida.sh --simular-descalibracion 3 --sin-reentrenar
+   rm /opt/inventaio/tareas/no-apagar && sudo systemctl poweroff
+   ```
+   La alarma no repite el aviso cada semana: los días sin dato mantienen su estado. Si el mes evaluado sale fuera de tolerancia con los datos reales, queda en alarma hasta que una corrida publique cero grupos fuera.
 
 **El validador de la entrada** (`scripts/tareas/validar_entrada.py`, una Lambda: `infra/produccion/validador.tf`) revisa los cuatro archivos el día que se suben, sin esperar al lunes.
 - **Cuándo corre:** lo dispara cada archivo que llega a `entrada/`. Valida una sola vez, cuando ya están los cuatro y el evento es del último que llegó.

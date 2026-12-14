@@ -37,7 +37,7 @@ def texto_cantidad(valor, se_vende_por_kilo: bool) -> str:
 
 def generar_interpretacion(
     rama: str, prediccion_q50: float, limite_superior: float, alpha_negocio: float, horizonte: int,
-    se_vende_por_kilo: bool = False,
+    se_vende_por_kilo: bool = False, venta_anio_anterior: float | None = None, piso_temporada: float | None = None,
 ) -> str:
     if rama == "intermitente":
         patron = "Demanda intermitente"
@@ -61,4 +61,10 @@ def generar_interpretacion(
     else:
         detalle = f" Cobertura recomendada: hasta {texto_cantidad(limite_superior, se_vende_por_kilo)}."
 
-    return base + detalle
+    temporada = ""
+    if piso_temporada is not None and venta_anio_anterior is not None:
+        # INV-81: el pronóstico de un producto estacional no baja de lo vendido en las mismas fechas del año anterior
+        temporada = (f" Producto de temporada: en las mismas fechas del año anterior se vendieron "
+                     f"{texto_cantidad(venta_anio_anterior, se_vende_por_kilo)}, y el pronóstico no baja de esa venta "
+                     f"ajustada por el crecimiento del negocio.")
+    return base + detalle + temporada

@@ -12,6 +12,8 @@ import os
 
 # INV-66 (H1): sin ENTORNO, la configuración exige los secretos de producción
 os.environ.setdefault("ENTORNO", "desarrollo")
+# INV-37: el borrado por plazo del historial no corre en las pruebas (usa la base); sus casos están en test_historial
+os.environ.setdefault("HISTORIAL_BORRADO_AUTOMATICO", "false")
 
 import httpx
 import pytest

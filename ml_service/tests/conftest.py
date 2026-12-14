@@ -94,7 +94,7 @@ class BodegaFalsa:
     def agregar_stock(self, codigo: str, sucursal: str, stock: float):
         self._inventario[(codigo, sucursal)] = float(stock)
 
-    def calendario(self) -> Calendario:
+    def calendario(self, temporada: bool = True) -> Calendario:
         return self._calendario
 
     def producto(self, codigo_item=None, id_producto=None) -> dict | None:

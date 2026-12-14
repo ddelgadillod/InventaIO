@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "hu": "INV-81",
+  "fecha": "2026-12-14",
+  "rama": "intermitente",
+  "factor_piso": 1.0,
+  "descripcion": "Piso estacional: en los productos estacionales de la rama intermitente, la mediana y la cantidad de reposición no bajan de factor_piso x crecimiento del negocio x venta del año anterior en la misma ventana. La lista de estacionales y el crecimiento los calcula el servicio con la bodega (ml_service/prediccion/temporada.py).",
+  "evidencia": "docs/INV-81-requerimientos.md, sección 9; preregistro notebooks/preregistro_temporada_2026.json; MLflow EDA-fix-nivel1-21-temporada-2026 (busqueda, confirmacion y confirmacion_piso)"
+}

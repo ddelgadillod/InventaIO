@@ -1,6 +1,6 @@
 {
-  "hu": "INV-17-v2",
-  "fecha_generacion": "2026-09-25T01:30:56.264497+00:00",
+  "hu": "INV-62",
+  "fecha_generacion": "2026-12-14T17:25:04.516779+00:00",
   "features": [
     "trail_15",
     "trail_15_prev",
@@ -15,7 +15,8 @@
     "cond2_perecedero",
     "cond3_refrigerado",
     "cond4_papel_higienico",
-    "cond5_temporada"
+    "cond5_temporada",
+    "venta_aa_rel"
   ],
   "target": "target_demanda_15d",
   "horizonte": 15,
@@ -56,16 +57,16 @@
   },
   "calibracion_intermitente": "conformal por estrato (decisión del usuario; la regla pre-registrada de 14 no la adoptaba)",
   "estratos": {
-    "fecha_corte": "2025-12-31",
+    "fecha_corte": "2026-09-30",
     "ventana_dias_habiles": 365,
     "cortes_volumen_acumulado": [
       0.5,
       0.8
     ],
     "pares_por_estrato": {
-      "cola": 9647,
-      "medio": 1270,
-      "cabeza": 218
+      "cola": 10108,
+      "medio": 1365,
+      "cabeza": 241
     }
   },
   "entrada_matriz": {
@@ -111,43 +112,42 @@
       ]
     }
   },
-  "nota": "Estos modelos se entrenan sobre el 100% del histórico y no tienen conjunto de test propio; la evaluación (walk-forward con purge) está en los notebooks 09-15.",
+  "nota": "Candidato del reentrenamiento programado (INV-62); se integra por PR.",
   "ramas": {
     "suave_no_perecedero": {
       "archivo": "nivel1_suave_no_perecedero.joblib",
       "tipo_modelo": "baseline_cuantil",
       "alpha_negocio": 0.893,
-      "n_filas_entrenamiento": 2735
+      "n_filas_entrenamiento": 7007
     },
     "suave_perecedero": {
       "archivo": "nivel1_suave_perecedero.joblib",
       "tipo_modelo": "baseline_cuantil",
       "alpha_negocio": 0.167,
-      "n_filas_entrenamiento": 1800
+      "n_filas_entrenamiento": 4338
     },
     "intermitente": {
       "archivo": "nivel1_intermitente.joblib",
       "tipo_modelo": "relativo",
       "alpha_negocio": 0.893,
-      "n_filas_entrenamiento": 257894,
-      "offset_relativo_por_estrato": {
-        "cabeza": 0.04065972027683843,
-        "medio": 0.05904604137258336,
-        "cola": -0.014168180350586443
-      },
-      "offset_relativo_global": -0.006541371116799145,
-      "calibracion": {
-        "metodo": "split-CQR por estrato (14_calibracion_conformal_estrato)",
-        "fraccion_calib": 0.2,
-        "n_fit": 194514,
-        "n_calib": 57042,
-        "corte_fecha_origen": "2025-08-13",
-        "n_calib_por_estrato": {
-          "cabeza": 1440,
-          "medio": 11106,
-          "cola": 44496
-        }
-      }
+      "n_filas_entrenamiento": 530964
     }
+  },
+  "entrada_datos": {
+    "fecha_maxima": "2026-09-30",
+    "huella_fact_ventas": "3a245341ba45"
+  },
+  "promocion": {
+    "mejora_costo": 0.017926695981264507,
+    "costo_ic": [
+      0.009710798558407513,
+      0.026612312322531226
+    ],
+    "mejora_wape": 0.021590587331172088,
+    "wape_ic": [
+      0.013353000891594129,
+      0.03165956399294889
+    ],
+    "n_origenes": 12
   }
 }

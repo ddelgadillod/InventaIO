@@ -81,6 +81,8 @@ function rutas(cambios = {}) {
       body: PARES[`${params.id_producto}-${params.id_sucursal}`].detalle,
     }),
     ...Object.fromEntries(ventasDe),
+    // INV-73: la tarjeta de calibración del gerente; sus casos están en components/TarjetaCalibracion.test.jsx
+    'GET /api/ml/calibracion': { body: { estado_calculo: 'error', resultado: null, detalle: 'sin calibración en la prueba' } },
     ...cambios,
   }
 }
@@ -159,8 +161,8 @@ describe('Predicciones (INV-26)', () => {
     expect(screen.getByText(/El pronóstico cubre del 19 feb 2026 al 5 mar 2026: antes hay 42 días hábiles sin datos de ventas\./))
       .toBeInTheDocument()
     expect(screen.queryByText(/y el pronóstico la sigue/)).not.toBeInTheDocument()
-    expect(screen.getByText(/Features al 31 dic 2025 · Pronóstico desde el 18 feb 2026 · Modelo entrenado el 25 sep 2026/))
-      .toBeInTheDocument()
+    expect(screen.getByText('Pronóstico de los 15 días hábiles desde el 18 feb 2026 (19 feb 2026 al 5 mar 2026) · '
+      + 'Ventas cargadas hasta el 31 dic 2025 · Modelo entrenado el 25 sep 2026')).toBeInTheDocument()
     expect(screen.queryByText(/fuera de lo medido/)).not.toBeInTheDocument()
   })
 
@@ -365,5 +367,22 @@ describe('Predicciones (INV-26)', () => {
     expect(init.signal.aborted).toBe(true)
     expect(screen.queryByText('3.366 unidades')).not.toBeInTheDocument()
     expect(screen.getByText('ARROZ ZULIA *500 GR')).toBeInTheDocument()
+  })
+})
+
+describe('Predicciones: calibración del pronóstico (INV-73)', () => {
+  it('el gerente ve la tarjeta y los demás roles no la piden', async () => {
+    const api = simularApi(rutas())
+    const { unmount } = renderConUsuario(<Predicciones />, USUARIOS.gerente)
+    expect(await screen.findByRole('region', { name: 'Calibración del pronóstico' })).toBeInTheDocument()
+    expect(await screen.findByText(/No se pudo calcular la calibración/)).toBeInTheDocument()
+    unmount()
+    for (const usuario of [USUARIOS.adminPrincipal, USUARIOS.bodega]) {
+      const { unmount: salir } = renderConUsuario(<Predicciones />, usuario)
+      await screen.findByRole('searchbox', { name: 'Buscar producto' })
+      expect(screen.queryByRole('region', { name: 'Calibración del pronóstico' })).not.toBeInTheDocument()
+      salir()
+    }
+    expect(api.llamadas.filter(l => l.ruta === '/api/ml/calibracion')).toHaveLength(1)
   })
 })

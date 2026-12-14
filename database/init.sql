@@ -237,6 +237,55 @@ CREATE TABLE IF NOT EXISTS app.notificaciones (
 );
 CREATE INDEX IF NOT EXISTS idx_notificaciones_destinatario ON app.notificaciones(id_destinatario, creada_en DESC);
 
+-- INV-37: historial de conversaciones con Vera, solo con el consentimiento del usuario (Ley 1581, artículo 9). Cada
+-- decisión se agrega y nunca se cambia: la vigente es la última del usuario, y las anteriores son su prueba
+CREATE TABLE IF NOT EXISTS app.consentimientos (
+    id              SERIAL PRIMARY KEY,
+    id_usuario      INTEGER NOT NULL REFERENCES app.usuarios(id),
+    tipo            VARCHAR(30) NOT NULL CHECK (tipo IN ('historial_chat')),
+    aceptado        BOOLEAN NOT NULL,
+    version_aviso   VARCHAR(20) NOT NULL,
+    registrado_en   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_consentimientos_usuario ON app.consentimientos(id_usuario, tipo, registrado_en DESC);
+
+-- INV-37: cada conversación es de un usuario y sus mensajes se borran con ella. Los mensajes vencen a los 90 días:
+-- los borra una tarea del Core API, y una conversación sin mensajes desaparece
+CREATE TABLE IF NOT EXISTS app.conversaciones (
+    id              UUID PRIMARY KEY,
+    id_usuario      INTEGER NOT NULL REFERENCES app.usuarios(id),
+    titulo          VARCHAR(80) NOT NULL,
+    creada_en       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizada_en  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_conversaciones_usuario ON app.conversaciones(id_usuario, actualizada_en DESC);
+
+-- `bloques`: las tablas, tarjetas y gráficas de la respuesta, tal como llegaron (eventos `data` del agente)
+CREATE TABLE IF NOT EXISTS app.mensajes_chat (
+    id              BIGSERIAL PRIMARY KEY,
+    id_conversacion UUID NOT NULL REFERENCES app.conversaciones(id) ON DELETE CASCADE,
+    rol             VARCHAR(10) NOT NULL CHECK (rol IN ('usuario', 'agente')),
+    texto           TEXT NOT NULL,
+    bloques         JSONB,
+    respaldo        BOOLEAN NOT NULL DEFAULT FALSE,
+    creado_en       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_mensajes_chat_conversacion ON app.mensajes_chat(id_conversacion, id);
+CREATE INDEX IF NOT EXISTS idx_mensajes_chat_fecha ON app.mensajes_chat(creado_en);
+
+-- INV-71: una suscripción push por dispositivo (Web Push). La dirección la da el servicio de push del navegador y es
+-- única: si otra persona entra en el mismo navegador y se suscribe, la suscripción pasa a ella
+CREATE TABLE IF NOT EXISTS app.suscripciones_push (
+    id              SERIAL PRIMARY KEY,
+    id_usuario      INTEGER NOT NULL REFERENCES app.usuarios(id),
+    endpoint        VARCHAR(1000) NOT NULL UNIQUE,
+    p256dh          VARCHAR(200) NOT NULL,
+    auth            VARCHAR(100) NOT NULL,
+    creada_en       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    ultimo_envio    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_suscripciones_push_usuario ON app.suscripciones_push(id_usuario);
+
 -- ============================================================
 -- ÍNDICES OPTIMIZADOS
 -- ============================================================
