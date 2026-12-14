@@ -186,3 +186,57 @@ def test_la_bodega_calcula_la_temporada_solo_con_datos_nuevos(monkeypatch):
     assert c.estacionales == frozenset({"NAV"}) and len(c.totales) == len(habiles)
     b.calendario()                                       # la caché vence, pero los datos son los mismos
     assert lecturas.count(modulo_bodega.SQL_TOTALES) == 1 and lecturas.count(modulo_bodega.SQL_MENSUAL) == 1
+
+
+def _bodega_con_lecturas(monkeypatch, demora=0.0):
+    """BodegaPostgres con pd.read_sql simulado; devuelve la bodega y la lista de consultas leídas."""
+    import time as reloj
+    habiles = pd.date_range("2023-01-01", "2024-12-31", freq="D")
+    lecturas = []
+
+    def leer(sql, con, parse_dates=None, params=None):
+        lecturas.append(sql)
+        if sql is modulo_bodega.SQL_HABILES:
+            return pd.DataFrame({"fecha": habiles})
+        if sql is modulo_bodega.SQL_MARCAS:
+            return marcas_calendario(habiles).reset_index().rename(columns={"index": "fecha"})
+        reloj.sleep(demora)
+        if sql is modulo_bodega.SQL_TOTALES:
+            return pd.DataFrame({"fecha": habiles, "unidades": 100})
+        return pd.DataFrame([dict(codigo_item="NAV", anio=a, mes=m, unidades=u) for a in (2023, 2024)
+                             for m, u in [(11, 20), (12, 80)]])
+
+    monkeypatch.setattr(modulo_bodega.pd, "read_sql", leer)
+    return modulo_bodega.BodegaPostgres(_Motor(), cache_segundos=600), lecturas
+
+
+def test_la_salud_no_calcula_la_temporada(monkeypatch):
+    b, lecturas = _bodega_con_lecturas(monkeypatch)
+    c = b.calendario(temporada=False)
+    assert c.estacionales is None and c.totales is None
+    assert modulo_bodega.SQL_TOTALES not in lecturas and modulo_bodega.SQL_MENSUAL not in lecturas
+    assert b.calendario().estacionales == frozenset({"NAV"}) and b.calendario() is b.calendario()
+
+
+def test_peticiones_simultaneas_calculan_la_temporada_una_vez(monkeypatch):
+    import threading
+    b, lecturas = _bodega_con_lecturas(monkeypatch, demora=0.2)
+    resultados = []
+    hilos = [threading.Thread(target=lambda: resultados.append(b.calendario().estacionales)) for _ in range(5)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+    assert resultados == [frozenset({"NAV"})] * 5
+    assert lecturas.count(modulo_bodega.SQL_TOTALES) == 1 and lecturas.count(modulo_bodega.SQL_MENSUAL) == 1
+
+
+def test_precalentar_no_falla_si_la_bodega_no_responde(caplog):
+    from main import precalentar_temporada
+
+    class Caida:
+        def calendario(self):
+            raise ConnectionError("sin bodega")
+
+    precalentar_temporada(Caida())
+    assert "No se precalculó la temporada" in caplog.text
