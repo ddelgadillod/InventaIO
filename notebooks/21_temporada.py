@@ -448,8 +448,11 @@ def etapa_ejemplo(args, salida):
     sel = json.loads((salida / "seleccion.json").read_text())
     congelado = expl.cargar_paquetes()["intermitente"]
     parametros = json.loads(hold.RUTA_PARAMETROS.read_text())
-    netas = hold.ventas_netas(args.dw)
-    cal = calendario_de(args.dw, netas)
+    # el caso real es la bodega de operación (la que sirve el pronóstico): la serie de INV-63 de la bodega de evaluación
+    # no tiene algunos productos de temporada
+    dw = args.dw_ejemplo.resolve()
+    netas = hold.ventas_netas(dw)
+    cal = calendario_de(dw, netas)
     ultimo = cal.ultima_fecha
     hoy = pd.Timestamp(args.hoy)
     codigos = [c.strip() for c in args.productos.split(",") if c.strip()]
@@ -457,7 +460,7 @@ def etapa_ejemplo(args, salida):
     sub = netas[netas["codigo_item"].isin(codigos) & (netas["sucursal"] == args.sucursal)]
     series = {k: pd.Series(g["cantidad"].to_numpy(), index=pd.DatetimeIndex(g["fecha"]))
               for k, g in sub.groupby(["codigo_item", "sucursal"], sort=True)}
-    productos = pd.read_csv(args.dw / "dim_producto.csv", dtype={"codigo_item": str}).set_index("codigo_item")
+    productos = pd.read_csv(dw / "dim_producto.csv", dtype={"codigo_item": str}).set_index("codigo_item")
     atributos = productos[list(parametros["condiciones_producto"].values())].to_dict("index")
     filas, saltos = hold.construir_filas(series, atributos, cal, [ultimo], parametros)
     assert len(filas), f"ningún producto tiene historia suficiente al {ultimo.date()}: {saltos}"
@@ -467,22 +470,39 @@ def etapa_ejemplo(args, salida):
     dias = cal.proximos_habiles(hoy, H)
     filas["factor_calendario_ventana"] = factor_calendario(cal, hoy, parametros)
     filas["venta_aa"] = tp.venta_anio_anterior(acum, cal.habiles, dias[0], dias[-1])[j]
+    filas[COL_V] = filas["venta_aa"] / expl.base_de(filas)
     filas["crecimiento"] = tp.crecimiento(totales_diarios(netas, cal.habiles), ultimo)
-    filas["estacional_2026"] = filas["codigo_item"].isin(lista(salida, 2026))
+    v = ventas(dw)
+    v = v[v["fecha"] <= pd.Timestamp("2026-10-31")]
+    mensual = (v.assign(anio=v["fecha"].dt.year, mes=v["fecha"].dt.month)
+               .groupby(["codigo_item", "anio", "mes"], as_index=False).agg(unidades=("cantidad", "sum")))
+    est_2026 = tp.estacionales(mensual, set(zip(v["fecha"].dt.year, v["fecha"].dt.month)))
+    filas["estacional_2026"] = filas["codigo_item"].map(est_2026["estacional"]).fillna(False).astype(bool)
     filas["p50_congelado"], filas["pneg_congelado"] = hold.predecir_lote(congelado, filas)
     elegido = sel["elegido"]
-    if elegido in ("F",):
+    if elegido in ("V", "VF"):
+        # el modelo con la variable, entrenado con todas las ventanas de la matriz de evaluación hasta el último dato
+        m = leer_matriz(salida)
+        modelo = expl.entrenar("V", especificacion(list(congelado["features"]))["V"],
+                               m[m["fin_ventana"] <= ultimo], congelado["hparams"])
+        filas["estrato"] = [congelado["estrato_por_par"].get((c, s)) for c, s in zip(filas["codigo_item"], filas["sucursal"])]
+        filas["p50_V"], filas["pneg_V"] = expl.predecir(modelo, filas)
+    base = "V" if elegido in ("V", "VF") else "congelado"
+    if elegido in ("F", "VF"):
         filas["p50_elegido"], filas["pneg_elegido"] = tp.aplicar_piso(
-            filas["p50_congelado"], filas["pneg_congelado"], filas["venta_aa"], filas["estacional_2026"],
-            sel["factores"]["F"], filas["crecimiento"])
+            filas[f"p50_{base}"], filas[f"pneg_{base}"], filas["venta_aa"], filas["estacional_2026"],
+            sel["factores"][elegido], filas["crecimiento"])
+    elif elegido == "V":
+        filas["p50_elegido"], filas["pneg_elegido"] = filas["p50_V"], filas["pneg_V"]
     vista = filas[["codigo_item", "sucursal", "estacional_2026", "venta_aa", "crecimiento", "p50_congelado", "pneg_congelado",
-                   *[c for c in ("p50_elegido", "pneg_elegido") if c in filas]]]
+                   *[c for c in ("p50_V", "pneg_V", "p50_elegido", "pneg_elegido") if c in filas]]]
     vista = vista.assign(datos_al=str(ultimo.date()), ventana=f"{dias[0].date()} a {dias[-1].date()}", elegido=elegido)
     a_csv(vista, salida / "ejemplo_diciembre.csv")
+    pd.set_option("display.width", 250)
     print(vista.round(1).to_string(index=False))
-    if elegido in ("V", "VF"):
-        print("el elegido cambia el modelo: su ejemplo se calcula con el paquete nuevo al integrarlo")
-    registrar("ejemplo", {"elegido": elegido, "hoy": str(hoy.date()), "datos_al": str(ultimo.date())},
+    print(f"sin historia suficiente al {ultimo.date()}: {saltos}")
+    registrar("ejemplo", {"elegido": elegido, "hoy": str(hoy.date()), "datos_al": str(ultimo.date()), "dw": dw.name,
+                          **({"motivo_repeticion": args.repetir} if args.repetir else {})},
               pd.DataFrame(), [salida / "ejemplo_diciembre.csv"])
     print(f"listo en {time.time() - t0:.0f} s")
 
@@ -553,6 +573,8 @@ def main():
     ap.add_argument("--productos", help="ejemplo: códigos de producto separados por coma")
     ap.add_argument("--sucursal", default="PRINCIPAL")
     ap.add_argument("--hoy", default="2026-12-13")
+    ap.add_argument("--dw-ejemplo", type=Path, default=RAIZ / "data" / "processed_real" / "operacion_2026-09-30",
+                    help="ejemplo: la bodega de operación, la que sirve el pronóstico")
     args = ap.parse_args()
     args.dw = args.dw.resolve()
     salida = args.dw / "temporada"
