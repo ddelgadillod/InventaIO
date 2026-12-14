@@ -80,3 +80,10 @@ def test_prediccion_en_orden_de_magnitud_de_la_demanda_real(app_client_real, bod
         assert 0.2 <= mediana <= 5.0, (
             f"mediana de pred/real={mediana:.2f} en {rama} ({len(valores)} pares): el modelo estaría "
             "groseramente desviado de la demanda real, más allá del WAPE documentado")
+
+
+def test_temporada_con_bodega_real(bodega_real):
+    """INV-81: el calendario de la bodega trae los totales del negocio por día y los productos estacionales."""
+    c = bodega_real.calendario()
+    assert c.totales is not None and c.totales.index.max() == c.ultima_fecha and (c.totales > 0).all()
+    assert c.estacionales and len(c.estacionales) < 0.1 * len(bodega_real.productos())

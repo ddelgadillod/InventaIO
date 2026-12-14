@@ -136,12 +136,21 @@ Si llegan el código y el id, manda el código (`producto_id` sobre
 | `fuera_de_lo_medido` | booleano | INV-62: verdadero si `dias_habiles_sin_datos` pasa de 90, lo que cubrió la medición del desfase. La pantalla y Vera piden cargar ventas nuevas |
 | `ventas_reales_ventana` | número o `null` | INV-79: unidades vendidas en la ventana, solo si está entera en la historia (fecha pasada) |
 | `rango` | objeto o `null` | INV-79: solo con `fecha_fin`. `desde`, `hasta`, `dias_habiles`, `prediccion_q50_aproximada`, `metodo` («reparto» o «ventanas_encadenadas»), `ventanas` (una entrada por ventana de 15 días hábiles recortada al rango), `ventas_reales`, `fuera_de_lo_medido` y `aproximado`. Contrato completo en `docs/INV-79-requerimientos.md` |
+| `venta_anio_anterior` | número o `null` | INV-81: unidades vendidas por el par en las mismas fechas de la ventana un año antes (364 días). Solo si el producto es estacional y hay dato |
+| `piso_temporada` | número o `null` | INV-81: el piso de temporada aplicado (venta del año anterior por el crecimiento del negocio). Si no es `null`, `prediccion_q50` y `limite_superior` no bajan de él y la `interpretacion` lo explica |
 
 **Pronóstico al día presente (INV-62).** Las features se calculan con el historial hasta el último dato y la ventana empieza en la fecha
 de operación. Con hasta 90 días hábiles sin datos, la cobertura del cuantil de negocio sigue a menos de 0,05 de su objetivo
 (`docs/INV-62-reentrenamiento.md`, sección 6), así que no se ajusta; la respuesta avisa los días sin datos. Los traslados y las compras
 (`/api/transferencias`, `/api/compras`) también parten de la fecha de operación (ventana y calendario de pedidos), con el stock de la
 última foto, y devuelven `fecha_operacion`, `dias_habiles_sin_datos` y `fuera_de_lo_medido`.
+
+**Temporada (INV-81).** En los productos estacionales (más de la mitad de sus unidades en dos meses seguidos, repetido en al menos
+dos temporadas) de la rama intermitente, la mediana y el límite superior no bajan de lo vendido en las mismas fechas de la ventana un
+año antes, multiplicado por el crecimiento del negocio (las unidades de los 60 días hábiles hasta el último dato frente a las de un año
+antes) y por `factor_piso` de `models/nivel1_temporada.json`. La lista de estacionales y el crecimiento se calculan con la bodega cada
+vez que cambian los datos (`prediccion/temporada.py`). Vale igual para `/api/predict`, los traslados, las compras y la calibración.
+Sin `models/nivel1_temporada.json`, no hay piso. Evidencia: `docs/INV-81-requerimientos.md`, sección 9.
 
 **Ramas del modelo**
 
