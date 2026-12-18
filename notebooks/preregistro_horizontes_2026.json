@@ -22,7 +22,10 @@
     "rejilla": "un origen cada 15 días hábiles hacia atrás desde el último con la ventana completa de cada horizonte; descarta las ventanas que abarcan más de 1,6 × horizonte días naturales",
     "rama_con_regla": "intermitente; las suaves usan la base de hoy (media móvil con cuantil empírico) medida en el horizonte y se reporta su cobertura"
   },
-  "horizontes": [7, 30],
+  "horizontes": [
+    7,
+    30
+  ],
   "candidato": {
     "receta": "LightGBM cuantílico relativo de la receta vigente (las features del paquete de 15 días), con los hiperparámetros del paquete y la calibración split-CQR por estrato (el 20 % más reciente del entrenamiento)",
     "base": "nivel_medio_60d × horizonte + 1",
@@ -44,7 +47,11 @@
     "wape": "de la mediana",
     "cobertura": "proporción de filas con unidades de la ventana menores o iguales al cuantil de negocio",
     "objetivo_cobertura": 0.893,
-    "bootstrap": {"B": 2000, "semilla": 0, "unidad": "producto"}
+    "bootstrap": {
+      "B": 2000,
+      "semilla": 0,
+      "unidad": "producto"
+    }
   },
   "reglas": {
     "E1": "mejora del costo frente a la referencia con el extremo bajo del intervalo del 95 % por encima de 0",
@@ -54,5 +61,16 @@
   },
   "si_entra": "su paquete (las tres ramas, entrenadas con todas las filas sin máscara) y sus parámetros van a models/ con sus huellas; el servicio lo usa con los rangos de su largo exacto y el reentrenamiento programado lo reentrena y lo evalúa frente a su vigente",
   "si_no_entra": "no tiene paquete: sus rangos siguen aproximados y la razón queda en la decisión de Confluence",
-  "mlflow": "experimento EDA-fix-nivel1-22-horizontes-2026: runs preregistro_horizontes_v1 (este archivo), matrices, evaluacion_h7, evaluacion_h30 y exportacion"
+  "mlflow": "experimento EDA-fix-nivel1-22-horizontes-2026: runs preregistro_horizontes_v1 (este archivo), matrices, evaluacion_h7, evaluacion_h30 y exportacion",
+  "desviaciones": [
+    {
+      "id": 1,
+      "fecha": "2026-12-17",
+      "que": "La venta del año anterior (y el piso de temporada) quedaba sin dato en todas las ventanas de 7 días: la regla de INV-81 exige 10 días hábiles del negocio en las fechas del año anterior, pensada para 15 días, y una semana nunca llega a 10.",
+      "como_se_encontro": "En staging, después de la evaluación y de integrar los paquetes: un producto navideño daba 0 para la semana, sin piso, mientras que a 15 y 30 días lo tenía.",
+      "correccion": "El mínimo pasa a ser el menor entre 10 y dos tercios de los días de la ventana (ml_service/prediccion/temporada.py). Con 15 y 30 días sigue en 10, así que sus matrices y paquetes no cambian; con 7 días pasa a 5.",
+      "que_se_repite": "la matriz de 7 días y su evaluación, con las mismas reglas, orígenes y referencia; la de 30 días no se repite",
+      "riesgo": "es una segunda mirada a los mismos orígenes de 7 días, para corregir un defecto y no para ajustar el modelo"
+    }
+  ]
 }

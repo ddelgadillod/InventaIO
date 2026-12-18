@@ -131,8 +131,10 @@ def etapa_matrices(args, salida):
     mlflow = mlflow_cliente()
     exigir(mlflow, RUN_PREREGISTRO)
     parametros = json.loads((MODELOS / "nivel1_parametros_features.json").read_text())
-    infos = {}
-    for h in (H_REF, *HORIZONTES):
+    # --horizonte: solo esa matriz (desviación 1 del protocolo: la de 7 días con la venta del año anterior corregida)
+    ruta_info = salida / "matrices.json"
+    infos = {int(k): v for k, v in json.loads(ruta_info.read_text()).items()} if args.horizonte and ruta_info.is_file() else {}
+    for h in ((args.horizonte,) if args.horizonte else (H_REF, *HORIZONTES)):
         print(f"== matriz de {h} días")
         filas, info, _, contexto = receta.armar_matriz(args.dw, parametros, h)
         if h != H_REF:
@@ -143,14 +145,15 @@ def etapa_matrices(args, salida):
     # la de 15 debe ser la del reentrenamiento programado (el refactor de armar_matriz no cambia nada)
     cache = Path.home() / ".cache" / "inventaio" / "reentrenamiento" / "matriz.parquet"
     igual = None
-    if cache.is_file():
+    if cache.is_file() and not args.horizonte:
         a = pd.read_parquet(cache)
         b = pd.read_parquet(salida / f"matriz_h{H_REF}.parquet")[a.columns]
         igual = bool(len(a) == len(b) and a.reset_index(drop=True).equals(b.reset_index(drop=True)))
         print(f"   matriz de 15 igual a la del reentrenamiento del {pd.Timestamp(cache.stat().st_mtime, unit='s').date()}: {igual}")
     (salida / "matrices.json").write_text(json.dumps({str(k): v for k, v in infos.items()}, ensure_ascii=False, indent=2))
-    with mlflow.start_run(run_name="matrices"):
-        mlflow.set_tags({"hu": "INV-80", "etapa": "matrices", **({"igual_a_la_receta": str(igual)} if igual is not None else {})})
+    with mlflow.start_run(run_name="matrices" if not args.horizonte else f"matriz_h{args.horizonte}_{args.motivo or 'repetida'}"):
+        mlflow.set_tags({"hu": "INV-80", "etapa": "matrices", **({"igual_a_la_receta": str(igual)} if igual is not None else {}),
+                         **({"motivo": args.motivo} if args.motivo else {})})
         for h, info in infos.items():
             mlflow.log_metrics({f"filas_h{h}": info["filas"], f"origenes_h{h}": info["origenes"],
                                 f"enmascaradas_h{h}": info["filas_enmascaradas"]})
@@ -238,7 +241,8 @@ def etapa_evaluacion(args, salida):
     d.drop(columns=[c for c in d.columns if c.startswith(("frac_", "es_"))], errors="ignore").to_parquet(salida / f"{nombre}.parquet", index=False)
     (salida / f"{nombre}.json").write_text(json.dumps(receta.hold.a_json(resultado), ensure_ascii=False, indent=2))
     with mlflow.start_run(run_name=nombre):
-        mlflow.set_tags({"hu": "INV-80", "etapa": "evaluacion", "horizonte": str(h), "veredicto": "entra" if regla["cumple"] else "no entra"})
+        mlflow.set_tags({"hu": "INV-80", "etapa": "evaluacion", "horizonte": str(h), "veredicto": "entra" if regla["cumple"] else "no entra",
+                         **({"motivo": args.motivo} if args.motivo else {})})
         mlflow.log_metrics({"mejora_costo": regla["mejora_costo"], "costo_ic_bajo": regla["costo_ic"][0], "costo_ic_alto": regla["costo_ic"][1],
                             "mejora_wape": regla["mejora_wape"], "wape_ic_bajo": regla["wape_ic"][0], "wape_ic_alto": regla["wape_ic"][1],
                             "E1": float(regla["E1"]), "E2": float(regla["E2"]), "E3": float(regla["E3"]), "n_filas": len(d)})
@@ -264,7 +268,7 @@ def huella(ruta):
 def etapa_exportacion(args, salida):
     mlflow = mlflow_cliente()
     entran = []
-    for h in HORIZONTES:
+    for h in (args.horizonte,) if args.horizonte else HORIZONTES:
         exigir(mlflow, f"evaluacion_h{h}")
         r = json.loads((salida / f"evaluacion_h{h}.json").read_text())
         if r["entra"]:
@@ -333,6 +337,7 @@ def main():
     ap.add_argument("--dw", type=Path, default=DW_DEFECTO)
     ap.add_argument("--horizonte", type=int)
     ap.add_argument("--repetir", action="store_true", help="repite una etapa ya registrada (anotar el motivo en la decisión)")
+    ap.add_argument("--motivo", help="la desviación del protocolo que justifica repetir (queda como etiqueta en MLflow)")
     args = ap.parse_args()
     salida = args.dw / "horizontes"
     salida.mkdir(parents=True, exist_ok=True)
