@@ -350,7 +350,8 @@ class CoreFalso:
                 return _prediccion_con_fecha(cuerpo, pid, codigo, sucursal, q50)
             return httpx.Response(200, json={
                 "producto_id": codigo, "id_producto": pid, "sucursal_id": sucursal, "id_sucursal": ID[sucursal],
-                "horizonte_dias": 15, "rama": "suave_perecedero", "prediccion_q50": q50,
+                "horizonte_dias": cuerpo.get("horizonte", 15), "rama": "suave_perecedero",
+                "prediccion_q50": round(q50 * cuerpo.get("horizonte", 15) / 15, 2),
                 "intervalo_confianza": {"limite_inferior": 0.0, "limite_superior": 3094.03, "alpha_negocio": 0.167},
                 "interpretacion": INTERPRETACION, "fecha_features": FECHA, "modelo_entrenado_en": "2026-09-25T01:30:56+00:00"})
         if m := re.fullmatch(r"/api/consulta/productos/(\d+)/ventas", ruta):

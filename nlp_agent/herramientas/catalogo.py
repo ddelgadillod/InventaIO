@@ -76,6 +76,11 @@ ESTADOS = ("ok", "bajo", "critico", "inconsistencia")
 HORIZONTE = "15 días hábiles"
 
 
+def horizonte_texto(respuesta: dict | None) -> str:
+    """INV-80: los días hábiles del pronóstico que devolvió el servicio (7, 15 o 30), en palabras."""
+    return f"{(respuesta or {}).get('horizonte_dias') or 15} días hábiles"
+
+
 async def _nada():
     """La segunda búsqueda del glosario cuando la pregunta es la misma consulta."""
     return [], None
@@ -306,7 +311,7 @@ def al_dia(fecha_dato: str, respuesta: dict | None = None) -> dict:
     inicio = date.fromisoformat(str(r.get("fecha_operacion") or fecha_dato)[:10])
     dentro = inicio <= actual <= hasta
     salida = {"ventana": {"desde": desde.isoformat(), "hasta": hasta.isoformat()}, "hoy": actual.isoformat(),
-              "hoy_en_ventana": dentro,
+              "hoy_en_ventana": dentro, **({"horizonte_dias": r["horizonte_dias"]} if r.get("horizonte_dias") else {}),
               **({"fecha_operacion": str(r["fecha_operacion"])} if r.get("fecha_operacion") else {})}
     if r.get("fuera_de_lo_medido"):
         salida["fuera_de_lo_medido"] = True
@@ -585,6 +590,8 @@ class PronosticarDemanda(Herramienta):
                                                     "compara con lo vendido) o un periodo («la próxima semana», «diciembre»).")
         hasta: str | None = Field(None, description="Fin de un rango («hasta el 31 de diciembre»). Para un día puntual, la "
                                                     "misma fecha que desde.")
+        # INV-80: el plazo desde hoy cuando la pregunta no nombra fechas (el negocio vende los siete días)
+        plazo: Literal[7, 15, 30] | None = Field(None, description="Sin fechas: 7 para una semana, 30 para un mes; si no, 15.")
 
     def etiqueta(self, p):
         return _etiqueta(self.titulo_base, p.sucursal, " a ".join(x for x in (p.desde, p.hasta) if x) or None)
@@ -609,7 +616,7 @@ class PronosticarDemanda(Herramienta):
         inicio, fin = self.fechas(p)
         extra = {**({"fecha_inicio": inicio.isoformat()} if inicio else {}), **({"fecha_fin": fin.isoformat()} if fin else {})}
         hechas, errores = await _por_tienda(ctx, tiendas, lambda t: ctx.post(
-            "/api/ml/predict", {"producto_id": prod.codigo, "sucursal_id": t, "horizonte": 15, **extra}))
+            "/api/ml/predict", {"producto_id": prod.codigo, "sucursal_id": t, "horizonte": p.plazo or 15, **extra}))
         kg = por_kilo(prod.unidad)
         anterior = await self._anio_anterior(ctx, prod, hechas)
         if extra:
@@ -622,8 +629,8 @@ class PronosticarDemanda(Herramienta):
             filas.append({"sucursal": t, "demanda": texto_cantidad(d["prediccion_q50"], kg),
                           **({"stock": texto_cantidad(stock, kg)} if stock is not None else {}),
                           "veredicto": veredicto(stock, d["prediccion_q50"], d.get("intervalo_confianza"), kg,
-                                                 con_cifras=ctx.activa("cobertura")),
-                          "horizonte": HORIZONTE, "interpretacion": d["interpretacion"]})
+                                                 con_cifras=ctx.activa("cobertura"), horizonte=horizonte_texto(d)),
+                          "horizonte": horizonte_texto(d), "interpretacion": d["interpretacion"]})
         fecha = hechas[0][1]["fecha_features"]
         base = {"fecha_dato": fecha, "producto": prod.nombre, "codigo": prod.codigo}
         if len(tiendas) == 1:
@@ -637,7 +644,7 @@ class PronosticarDemanda(Herramienta):
         columnas = [Columna("sucursal", "Sucursal"), Columna("demanda", "Demanda esperada", "cantidad"),
                     Columna("stock", "Stock", "cantidad"), Columna("veredicto", "¿Alcanza?"),
                     Columna("interpretacion", "Interpretación")]
-        para_modelo = {**base, "horizonte": HORIZONTE, "total": len(filas),
+        para_modelo = {**base, "horizonte": horizonte_texto(hechas[0][1]), "total": len(filas),
                        "filas": [{k: f[k] for k in ("sucursal", "demanda", "stock", "veredicto", "interpretacion") if k in f}
                                  for f in filas]}
         if errores:
@@ -729,8 +736,8 @@ class PronosticarDemanda(Herramienta):
         """El pronóstico del 22-oct, sin el stock ni el veredicto (con `catalogo` apagado). INV-40: con la ventana que
         cubre frente a hoy, el promedio por día hábil, tarjetas y, con varias sucursales, barras."""
         filas = [{"sucursal": t, "demanda": texto_cantidad(d["prediccion_q50"], kg),
-                  "por_dia_habil": texto_cantidad(d["prediccion_q50"] / 15, kg),
-                  "horizonte": HORIZONTE, "interpretacion": d["interpretacion"]} for t, d in hechas]
+                  "por_dia_habil": texto_cantidad(d["prediccion_q50"] / (d.get("horizonte_dias") or 15), kg),
+                  "horizonte": horizonte_texto(d), "interpretacion": d["interpretacion"]} for t, d in hechas]
         fecha = hechas[0][1]["fecha_features"]
         dia = al_dia(fecha, hechas[0][1])
         base = {"fecha_dato": fecha, "producto": prod.nombre, "codigo": prod.codigo, **dia}
@@ -740,7 +747,7 @@ class PronosticarDemanda(Herramienta):
             columnas = [Columna("demanda", "Demanda esperada", "cantidad"), Columna("por_dia_habil", "Por día hábil", "cantidad"),
                         Columna("horizonte", "Horizonte"), Columna("interpretacion", "Interpretación")]
             alto = (hechas[0][1].get("intervalo_confianza") or {}).get("limite_superior")
-            tarjetas = [tarjeta("Demanda esperada", filas[0]["demanda"], f"en {HORIZONTE}"),
+            tarjetas = [tarjeta("Demanda esperada", filas[0]["demanda"], f"en {horizonte_texto(hechas[0][1])}"),
                         tarjeta("Por día hábil", filas[0]["por_dia_habil"], "promedio"),
                         *([tarjeta("Límite de negocio", texto_cantidad(alto, kg))] if alto is not None else []),
                         tarjeta("Ventana", ventana, f"hoy: {fecha_corta(dia['hoy'])}", tono="neutro" if dia["hoy_en_ventana"] else "atencion")]
@@ -749,7 +756,7 @@ class PronosticarDemanda(Herramienta):
         titulo = _etiqueta("Pronóstico", prod.nombre, f"{len(tiendas)} sucursales")
         columnas = [Columna("sucursal", "Sucursal"), Columna("demanda", "Demanda esperada", "cantidad"),
                     Columna("por_dia_habil", "Por día hábil", "cantidad"), Columna("interpretacion", "Interpretación")]
-        para_modelo = {**base, "horizonte": HORIZONTE, "total": len(filas),
+        para_modelo = {**base, "horizonte": horizonte_texto(hechas[0][1]), "total": len(filas),
                        "filas": [{k: f[k] for k in ("sucursal", "demanda", "por_dia_habil", "interpretacion")} for f in filas]}
         if errores:
             para_modelo["errores"] = errores
@@ -791,8 +798,9 @@ class PronosticarDemanda(Herramienta):
             "consulta": {"desde": inicio.isoformat() if inicio else None, "hasta": fin.isoformat() if fin else None},
             "tipo": "pasado: se pronostica con lo que se sabía el día hábil anterior y se compara con lo vendido"
                     if pasado else "futuro",
-            "horizonte": HORIZONTE, "total": len(filas), "filas": filas,
-            "nota": "La demanda de la ventana de 15 días hábiles es el pronóstico; un día o un rango es una aproximación "
+            "horizonte": horizonte_texto(d0), "total": len(filas), "filas": filas,
+            "nota": f"La demanda de la ventana de {horizonte_texto(d0)} es el pronóstico, con su límite de negocio. Un rango "
+                    "de 7, 15 o 30 días hábiles se pronostica con su propio modelo; uno de otro largo es una aproximación "
                     "(se reparte la mediana o se encadenan ventanas) y no lleva cantidad de reposición. diferencia: "
                     "cuánto se alejó el pronóstico de lo vendido.",
         }
@@ -811,7 +819,11 @@ class PronosticarDemanda(Herramienta):
             if f0.get("rango_vendido"):
                 tarjetas += [tarjeta("Vendido en el rango", f0["rango_vendido"]),
                              tarjeta("Diferencia", f0["rango_diferencia"], "pronóstico frente a lo vendido")]
-        tarjetas.append(tarjeta("Demanda de la ventana", f0["demanda"], f"{f0.get('ventana') or ''} · {HORIZONTE}"))
+        tarjetas.append(tarjeta("Demanda de la ventana", f0["demanda"], f"{f0.get('ventana') or ''} · {horizonte_texto(d0)}"))
+        alto = (d0.get("intervalo_confianza") or {}).get("limite_superior")
+        if not r0 and alto is not None and (d0.get("horizonte_dias") or 15) != 15:
+            # INV-80: un rango de 7 o 30 días hábiles se pronostica con su modelo: se muestra su límite de negocio
+            tarjetas.append(tarjeta("Límite de negocio", texto_cantidad(alto, kg), horizonte_texto(d0)))
         if f0.get("vendido"):
             tarjetas += [tarjeta("Vendido en la ventana", f0["vendido"]),
                          tarjeta("Diferencia", f0["diferencia"], "pronóstico frente a lo vendido")]
@@ -847,7 +859,8 @@ class PronosticarDemanda(Herramienta):
         return next((i["stock_disponible"] for i in d["items"] if i["id_producto"] == prod.id), None)
 
 
-def veredicto(stock: float | None, demanda: float, intervalo: dict | None, kg: bool, con_cifras: bool = False) -> str:
+def veredicto(stock: float | None, demanda: float, intervalo: dict | None, kg: bool, con_cifras: bool = False,
+              horizonte: str = HORIZONTE) -> str:
     """INV-33 (P5, H4): si el stock alcanza para la demanda esperada, calculado aquí y no por el modelo. Con
     `con_cifras` (C4, 24-oct), el veredicto repite el stock y la demanda: con solo «faltan 178», el modelo omitía
     las dos cifras (h2-04)."""
@@ -855,7 +868,7 @@ def veredicto(stock: float | None, demanda: float, intervalo: dict | None, kg: b
         return "sin registro de inventario en esta sucursal"
     if stock < 0:
         return "no se sabe: el stock está negativo (inconsistencia)"
-    cifras = (f"hay {texto_cantidad(stock, kg)} y se esperan vender {texto_cantidad(demanda, kg)} en {HORIZONTE}; "
+    cifras = (f"hay {texto_cantidad(stock, kg)} y se esperan vender {texto_cantidad(demanda, kg)} en {horizonte}; "
               if con_cifras else "")
     if stock < demanda:
         return f"no alcanza: {cifras}faltan {texto_cantidad(demanda - stock, kg)} para la demanda esperada"

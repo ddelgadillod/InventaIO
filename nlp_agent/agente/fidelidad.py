@@ -259,7 +259,7 @@ def escrita(fecha: str) -> str:
 
 def pronostico_con_desfase(resultados: list[Any]) -> dict | None:
     """INV-81: el primer pronóstico que parte de una fecha posterior a las ventas cargadas (`fecha_operacion` del
-    servicio de INV-62 después de `fecha_dato`), con su ventana; None si no hay."""
+    servicio de INV-62 después de `fecha_dato`), con su ventana y su horizonte (INV-80: 7, 15 o 30); None si no hay."""
     for r in resultados:
         if not isinstance(r, dict):
             continue
@@ -267,7 +267,8 @@ def pronostico_con_desfase(resultados: list[Any]) -> dict | None:
         if (operacion and dato and isinstance(ventana, dict) and ventana.get("desde") and ventana.get("hasta")
                 and str(operacion)[:10] > str(dato)[:10]):
             return {"desde": str(operacion)[:10], "ventana_desde": str(ventana["desde"])[:10],
-                    "ventana_hasta": str(ventana["hasta"])[:10], "datos": str(dato)[:10]}
+                    "ventana_hasta": str(ventana["hasta"])[:10], "datos": str(dato)[:10],
+                    "horizonte": int(r.get("horizonte_dias") or HORIZONTE_PRONOSTICO)}
     return None
 
 
@@ -493,7 +494,7 @@ class Verificacion:
         if self.pronostico:
             p = self.pronostico
             d = date.fromisoformat(p["desde"])
-            return (f"Pronóstico de los {HORIZONTE_PRONOSTICO} días hábiles desde el {d.day} de {MESES[d.month - 1]} "
+            return (f"Pronóstico de los {p.get('horizonte', HORIZONTE_PRONOSTICO)} días hábiles desde el {d.day} de {MESES[d.month - 1]} "
                     f"({periodo_escrito(p['ventana_desde'], p['ventana_hasta'])}). "
                     f"Ventas cargadas hasta el {escrita(p['datos'])}.")
         return f"Datos al {escrita(self.fecha)}." if self.fecha else ""

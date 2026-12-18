@@ -175,6 +175,15 @@
       "hasta": {
        "type": "string",
        "description": "Fin de un rango («hasta el 31 de diciembre»). Para un día puntual, la misma fecha que desde. Omítelo para no filtrar."
+      },
+      "plazo": {
+       "type": "string",
+       "enum": [
+        7,
+        15,
+        30
+       ],
+       "description": "Sin fechas: 7 para una semana, 30 para un mes; si no, 15. Omítelo para no filtrar."
       }
      },
      "required": [
