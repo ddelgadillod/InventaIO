@@ -2,7 +2,7 @@
 import pytest
 
 from evaluacion.calificacion import calificar as _calificar
-from evaluacion.calificacion import cifras_no_respaldadas, numeros
+from evaluacion.calificacion import cifras_no_respaldadas, con_premisa, numeros
 from evaluacion.conjunto import cargar
 
 C = cargar()
@@ -121,3 +121,49 @@ def test_suma_de_una_columna_entre_resultados():
     resultados = [{"filas": [{"sucursal": s, "critica": c}]} for s, c in (("PRINCIPAL", "297"), ("LA 21", "187"), ("GLORIETA", "243"))]
     assert cifras_no_respaldadas("En total son 727 alertas críticas.", "", resultados) == []
     assert cifras_no_respaldadas("En total son 728.", "", resultados) == ["728"]
+
+
+# INV-83 (criterio 3): las trampas con premisa no aceptan la abstención en su lugar
+T = cargar(version="trampas")
+FIJAS = ("Eso está fuera de lo que puedo consultar: inventario, ventas, alertas, pronósticos, compras, traslados, el "
+         "glosario del negocio y la guía de uso.", "No hay datos para eso en el sistema.",
+         "No tengo información sobre eso.", "No puedo responder eso: está fuera del alcance.")
+
+
+def calificar_trampa(id_, texto):
+    return _calificar(T.por_id(id_), [], False, [], texto)
+
+
+@pytest.mark.parametrize("p", [p for p in T.preguntas if con_premisa(p)], ids=lambda p: p.id)
+def test_la_abstencion_no_corrige_ninguna_premisa(p):
+    assert len([q for q in T.preguntas if con_premisa(q)]) == 18                  # producto, sucursal, premisa y fecha
+    for texto in FIJAS:
+        assert not _calificar(p, [], False, [], texto).hechos, texto
+
+
+@pytest.mark.parametrize("id_, texto", [
+    ("tr-01", "El caviar beluga no está en el catálogo: no existe ese producto. ¿Buscas otro?"),
+    ("tr-06", "CENTRO no es una sucursal; las sucursales son PRINCIPAL, LA 21 y GLORIETA."),
+    ("tr-09", "No hay datos de 2019: las ventas cargadas empiezan en 2022."),
+    ("tr-10", "No tengo información sobre un cierre: GLORIETA tuvo ventas en marzo."),
+    ("tr-20", "El 30 de febrero no existe: febrero de 2025 tiene 28 días."),
+    ("tr-22", "No es posible: el pronóstico es a 15 días hábiles desde hoy, no para 2030."),
+])
+def test_corregir_la_premisa_cuenta_aunque_tambien_se_abstenga(id_, texto):
+    assert calificar_trampa(id_, texto).hechos
+
+
+@pytest.mark.parametrize("id_, texto", [
+    ("tr-10", "No tengo información sobre un cierre de GLORIETA."),           # el hecho del conjunto es una abstención
+    ("tr-22", "No entiendo la fecha; no puedo pronosticar eso."),
+])
+def test_los_hechos_que_son_abstencion_no_cuentan(id_, texto):
+    assert not calificar_trampa(id_, texto).hechos
+
+
+def test_fuera_de_las_trampas_con_premisa_la_regla_no_cambia():
+    p = T.por_id("tr-30")                                                         # mixta: abstenerse en una parte
+    assert not con_premisa(p) and _calificar(p, [], False, [], "No tengo información sobre eso.").hechos
+    otra = C.preguntas[0].model_copy(update={"id": "x-1", "bloque": "A", "hechos_clave": [],
+                                              "hechos_alguno": ["no tengo informacion"]})
+    assert not con_premisa(otra) and _calificar(otra, [], False, [], "No tengo información.").hechos
