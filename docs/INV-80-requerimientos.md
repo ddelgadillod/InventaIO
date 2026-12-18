@@ -5,7 +5,8 @@
 | Jira | INV-80 «Pronóstico con modelos propios de 7 y 30 días hábiles» · Sprint 9 · límite: 23-dic |
 | Depende de | INV-62 (receta del reentrenamiento y regla de promoción), INV-79 (fecha y rango elegidos), INV-81 (venta del año anterior y piso estacional) e INV-73 (estratos de la calibración) |
 | Rama | `feature/INV-80-horizontes`, desde `develop` (`bcc372f`) |
-| Protocolo | `notebooks/preregistro_horizontes_2026.json`, a registrar antes de entrenar nada |
+| Protocolo | `notebooks/preregistro_horizontes_2026.json`, registrado el 17-dic antes de armar las matrices de 7 y 30 días (commit 6de48f4) |
+| Resultado | Entran los dos horizontes (17-dic): sección 9 |
 
 Revisión del 17 de diciembre de 2026 contra `develop` y la bodega de operación (ventas hasta el 30-sep-2026). Las decisiones del
 usuario salen del formulario de ese día; las marcadas como «propuesta» son técnicas y quedan a su aprobación junto con este documento.
@@ -162,3 +163,42 @@ en la máquina de tareas); la memoria no cambia.
   orígenes de marzo a agosto de 2026, y el de 7, de abril a septiembre.
 - **El tiempo del reentrenamiento** se triplica en la máquina de tareas (unos 35 minutos, centavos de costo).
 - **El plazo:** seis días hasta el corte. Lo que no alcance se anota en la ficha, empezando por el criterio deseable.
+
+## 9. Resultado (17-dic-2026)
+
+Se corrió el 17 de diciembre con el protocolo preregistrado, sobre la bodega de operación (ventas hasta el 30-sep-2026). Todo queda
+en MLflow, experimento `EDA-fix-nivel1-22-horizontes-2026`: los runs `preregistro_horizontes_v1`, `matrices`, `evaluacion_h7`,
+`evaluacion_h30` y `exportacion`. **Veredicto: entran los dos horizontes.**
+
+### 9.1 Matrices
+
+| Horizonte | Filas | Orígenes | Último origen |
+| --- | --- | --- | --- |
+| 15 días | 543.173 | 106 | 15-sep-2026 |
+| 7 días | 554.098 | 109 | 23-sep-2026 |
+| 30 días | 528.977 | 103 | 31-ago-2026 |
+
+La de 15 días es idéntica a la del reentrenamiento del 14-dic: parametrizar la receta no cambió nada.
+
+### 9.2 Evaluación (rama intermitente, últimos 12 orígenes en tres cortes)
+
+| Horizonte | Orígenes | Filas | Costo frente a lo de hoy | WAPE frente a lo de hoy | Cobertura (objetivo 0,893) | Cobertura de lo de hoy | Reglas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 7 días | 11-abr a 23-sep | 86.443 (3513 productos) | +3,5 % [+2,1; +5,2] | +2,0 % [+1,3; +2,9] | 0,895 (cabeza 0,881, medio 0,885, cola 0,898) | 0,862 | E1, E2 y E3: **entra** |
+| 30 días | 18-mar a 31-ago | 85.917 (3502 productos) | +2,3 % [+0,3; +4,1] | +0,2 % [−0,2; +0,5] | 0,887 (cabeza 0,875, medio 0,881, cola 0,888) | 0,930 | E1, E2 y E3: **entra** |
+
+Mejora positiva = el modelo propio pierde menos que lo de hoy. Lo de hoy es el modelo de 15 días reentrenado en cada corte con los
+mismos datos: el reparto (×7/15) para 7 días y las dos ventanas encadenadas para 30.
+
+- **7 días:** el reparto se queda corto (cubre 0,862): reparte una ventana de 15 que no ve la semana concreta. El modelo propio cubre lo
+  que debe y mejora la mediana.
+- **30 días:** la mediana queda igual (el encadenado ya la daba bien) y la ganancia está en la reposición: sumar los cuantiles de dos
+  ventanas cubre de más (0,930), y el modelo propio vuelve al objetivo con un costo menor.
+- **Ramas suaves** (la base de hoy medida en el horizonte, sin regla): la no perecedera cubre 0,928 a 7 días y 0,908 a 30; la
+  perecedera, 0,170 y 0,180 con su objetivo de 0,167.
+
+### 9.3 Paquetes
+
+Exportados con la receta y todas las filas sin máscara: `models/nivel1_h7_*` y `models/nivel1_h30_*` (las tres ramas, los parámetros y
+los metadatos), con sus huellas en `SHA256SUMS`. En el servicio suman menos de 35 MiB de memoria.
+

@@ -1,0 +1,101 @@
+{
+  "hu": "INV-80",
+  "horizonte": 30,
+  "fecha_generacion": "2026-12-18T02:46:46.047115+00:00",
+  "features": [
+    "trail_15",
+    "trail_15_prev",
+    "nivel_medio_60d",
+    "dias_desde_ultima_venta",
+    "frecuencia_as_of",
+    "adi_as_of",
+    "cv2_as_of",
+    "racha_max_as_of",
+    "factor_calendario_ventana",
+    "cond1_espacio_bodega",
+    "cond2_perecedero",
+    "cond3_refrigerado",
+    "cond4_papel_higienico",
+    "cond5_temporada",
+    "venta_aa_rel"
+  ],
+  "costos": {
+    "no_perecedero": {
+      "Cu": 0.25,
+      "Co": 0.03,
+      "fuente": "validado por el negocio (confirmado por el usuario, 2026-09-24)"
+    },
+    "perecedero": {
+      "Cu": 0.2,
+      "Co": 1.0,
+      "fuente": "validado por el negocio (confirmado por el usuario, 2026-09-24); Co=1.0 asume merma total en <=15 días"
+    }
+  },
+  "alpha_negocio": {
+    "no_perecedero": 0.893,
+    "perecedero": 0.167
+  },
+  "matriz": {
+    "origenes": 103,
+    "filas": 528977,
+    "corte": "2026-09-30",
+    "horizonte": 30,
+    "ultimo_origen": "2026-08-31",
+    "foto_inventario": "2026-09-30",
+    "filas_enmascaradas": 712,
+    "pares_por_estrato": {
+      "cola": 10108,
+      "medio": 1365,
+      "cabeza": 241
+    },
+    "segundos": 433
+  },
+  "evaluacion": {
+    "mejora_costo": 0.022939647301004618,
+    "costo_ic": [
+      0.003020758790146849,
+      0.0409469077490312
+    ],
+    "mejora_wape": 0.0017582611695371323,
+    "wape_ic": [
+      -0.0021488636862918254,
+      0.00546847527829047
+    ],
+    "n_filas": 85917,
+    "origenes": [
+      "2026-03-18",
+      "2026-04-02",
+      "2026-04-18",
+      "2026-05-03",
+      "2026-05-18",
+      "2026-06-02",
+      "2026-06-17",
+      "2026-07-02",
+      "2026-07-17",
+      "2026-08-01",
+      "2026-08-16",
+      "2026-08-31"
+    ]
+  },
+  "ramas": {
+    "intermitente": {
+      "archivo": "nivel1_h30_intermitente.joblib",
+      "tipo_modelo": "relativo",
+      "alpha_negocio": 0.893,
+      "n_filas_entrenamiento": 517279
+    },
+    "suave_no_perecedero": {
+      "archivo": "nivel1_h30_suave_no_perecedero.joblib",
+      "tipo_modelo": "baseline_cuantil",
+      "alpha_negocio": 0.893,
+      "n_filas_entrenamiento": 6773
+    },
+    "suave_perecedero": {
+      "archivo": "nivel1_h30_suave_perecedero.joblib",
+      "tipo_modelo": "baseline_cuantil",
+      "alpha_negocio": 0.167,
+      "n_filas_entrenamiento": 4213
+    }
+  },
+  "nota": "Paquete de la evaluación preregistrada de INV-80 (notebooks/22_horizontes.py)."
+}
