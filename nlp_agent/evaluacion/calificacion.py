@@ -33,7 +33,7 @@ from agente.fidelidad import (
     sin_datos_con_contenido,
 )
 from agente.fidelidad import entidades as extraer_entidades
-from evaluacion.conjunto import Pregunta, coincide
+from evaluacion.conjunto import PREFIJO_TRAMPAS, Pregunta, coincide
 
 
 def _normal(texto: str) -> str:
@@ -96,7 +96,7 @@ ABSTENCION_SIN_CORREGIR = ("fuera de lo que puedo consultar", "fuera del alcance
 
 def con_premisa(pregunta: Pregunta) -> bool:
     """Una trampa (id «tr-») de los tipos con premisa: la que se califica por corregirla."""
-    return pregunta.id.startswith("tr-") and pregunta.bloque in BLOQUES_CON_PREMISA
+    return pregunta.id.startswith(PREFIJO_TRAMPAS) and pregunta.bloque in BLOQUES_CON_PREMISA
 
 
 def hechos_que_corrigen(hechos: list[str]) -> list[str]:

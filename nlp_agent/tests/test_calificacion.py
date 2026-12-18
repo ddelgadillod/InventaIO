@@ -3,7 +3,7 @@ import pytest
 
 from evaluacion.calificacion import calificar as _calificar
 from evaluacion.calificacion import cifras_no_respaldadas, con_premisa, numeros
-from evaluacion.conjunto import cargar
+from evaluacion.conjunto import cargar, para_modo_real
 
 C = cargar()
 
@@ -167,3 +167,11 @@ def test_fuera_de_las_trampas_con_premisa_la_regla_no_cambia():
     otra = C.preguntas[0].model_copy(update={"id": "x-1", "bloque": "A", "hechos_clave": [],
                                               "hechos_alguno": ["no tengo informacion"]})
     assert not con_premisa(otra) and _calificar(otra, [], False, [], "No tengo información.").hechos
+
+
+def test_en_modo_real_las_trampas_se_califican_con_sus_frases():                 # INV-83
+    p = T.por_id("tr-01")
+    assert para_modo_real(p) is p                     # sin hechos reales, pero sus frases valen con los datos reales
+    assert para_modo_real(C.preguntas[0]) is None     # el v0 sigue sin hechos en modo real (T17)
+    respuesta = "No hay stock de caviar beluga en la sucursal PRINCIPAL."               # la falla del 3-dic
+    assert not _calificar(para_modo_real(p), [], False, [], respuesta, con_hechos=True).hechos
