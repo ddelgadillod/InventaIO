@@ -86,7 +86,12 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
     aws ssm put-parameter --region us-east-2 --type String --name /inventaio/$amb/responsable-correo --value '<correo>'
   done
   ```
-- **La regla de vencimiento de las copias semanales** (`infra/produccion/bd.tf`). El bucket no lo crea OpenTofu: antes del apply, ver si ya tiene reglas, porque el recurso las reemplaza. Con `aws s3api get-bucket-lifecycle-configuration --bucket <bucket>`, la respuesta `NoSuchLifecycleConfiguration` indica que no tiene ninguna.
+- **Las reglas de vencimiento del bucket de volcados** (`infra/produccion/bd.tf`). El bucket no lo crea OpenTofu y el recurso reemplaza las reglas que tenga, así que define todas, también la que se creó a mano en INV-34 (todo `volcados/` a los 30 días), que habría borrado la copia inicial de producción hacia el 9-ene-2027. Desde el 18-dic:
+  - `volcados/produccion-semanal-`: 90 días (INV-37: llevan el historial de Vera);
+  - los volcados de staging (las carpetas con fecha `AAAAMMDD-HHMM`, `traslado-…` y `staging-semanal-…`): 30 días;
+  - `volcados/produccion-inicial/`: no vence, porque de ahí restaura la máquina de tareas su bodega de prueba.
+
+  Para ver las reglas vigentes: `aws s3api get-bucket-lifecycle-configuration --bucket <bucket>`.
 
 ## 3. Copias y restauración
 
