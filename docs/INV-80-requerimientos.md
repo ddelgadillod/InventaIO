@@ -52,6 +52,7 @@ también esos horizontes; (4, deseable) Vera entiende un año o un mes sueltos y
 | Referencia justa | El modelo de 15 días se reentrena en cada corte con las mismas filas que el candidato y de ahí salen el reparto y las ventanas encadenadas. El paquete vigente ya vio 2026, así que compararlo daría ventaja a la referencia | Propuesta |
 | Reposición de referencia | 7 días: el cuantil de negocio de 15 por 7/15. 30 días: la suma de los cuantiles de las dos ventanas encadenadas | Propuesta |
 | Ramas suaves | La base de hoy (media móvil con cuantil empírico) medida a 7 y 30 días. Se reporta su cobertura; la regla se aplica a la rama intermitente, como en la promoción | Propuesta |
+| Rango de 15 días exactos | También se pronostica con su modelo, con la cantidad de reposición y sin el `rango` aproximado (hasta hoy daba el reparto con factor 1: la misma mediana, sin reposición) | Propuesta |
 | Producción | Con la versión final del Release 5 (v5.0.0) | Propuesta |
 
 ## 4. Diseño
@@ -92,8 +93,8 @@ rangos siguen aproximados y la razón queda en la decisión.
   temporada se miden con él. El lote, las compras, los traslados y la calibración siguen con 15.
 - **El router:**
   - `horizonte` acepta 15 y los horizontes con paquete; otro responde 422 con los disponibles;
-  - un rango (`fecha_fin`) de exactamente 7 o 30 días hábiles, con paquete, responde como un pronóstico de ese horizonte: la ventana es
-    el rango, con la mediana y la cantidad de reposición, sin el objeto `rango` aproximado;
+  - un rango (`fecha_fin`) de exactamente 7, 15 o 30 días hábiles, con paquete, responde como un pronóstico de ese horizonte: la ventana
+    es el rango, con la mediana y la cantidad de reposición, sin el objeto `rango` aproximado. Con `fecha_fin` manda el largo del rango;
   - otros largos, como hoy.
 - **La respuesta** dice el horizonte en `horizonte_dias`, y la interpretación lo usa.
 

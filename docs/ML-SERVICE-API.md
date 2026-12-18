@@ -31,7 +31,8 @@ y http://localhost:8001/api/redoc. El esquema OpenAPI está en `/api/openapi.jso
   Central no tiene pronóstico: solo despacha.
 - **Días hábiles.** En la historia son los días con al menos una venta en el
   negocio. Después del último dato son los de `dw.dim_tiempo`, sin los cierres
-  programados (1 de enero y Viernes Santo). El horizonte siempre es de 15 días hábiles.
+  programados (1 de enero y Viernes Santo). El horizonte es de 15 días hábiles; `/api/predict` también acepta 7 y
+  30 cuando sus modelos están en `models/` (INV-80). Traslados, compras, el lote y la calibración usan siempre 15.
 - **Cantidades** en la unidad de venta del producto: unidades o, si el producto
   se vende por kilo, kilos. `/api/transferencias` lo dice en el campo `unidad`.
   `/api/predict` no lo dice, y su `interpretacion` siempre escribe "unidades".
@@ -104,10 +105,10 @@ datos de la bodega.
 | `id_producto` | entero | Este o `producto_id` | `dw.dim_producto.id_producto`, el `SERIAL` que usa `api/` |
 | `sucursal_id` | string | Este o `id_sucursal` | Nombre exacto de la sucursal: `"PRINCIPAL"`, `"LA 21"` o `"GLORIETA"` |
 | `id_sucursal` | entero | Este o `sucursal_id` | `dw.dim_sucursal.id_sucursal` |
-| `horizonte` | entero | Sí | Días hábiles del pronóstico. Solo se acepta `15` |
+| `horizonte` | entero | Sí | Días hábiles del pronóstico: `15` y, con su modelo propio (INV-80), `7` y `30`. Con `fecha_fin` manda el largo del rango |
 | `fecha_corte` | fecha | No | Fecha de los datos con que se predice. Por defecto es el último día con ventas en la bodega. Una fecha anterior reproduce lo que el modelo habría dicho ese día |
 | `fecha_inicio` | fecha | No | INV-79: primer día de la ventana. Pasada (hasta el último dato): se pronostica con lo que se sabía el día hábil anterior y se trae lo vendido. Futura: features del último dato y la ventana empieza ese día. No se combina con `fecha_corte` |
-| `fecha_fin` | fecha | No | INV-79: último día de un rango (máximo 90 días hábiles). La respuesta trae `rango`, con la mediana aproximada y sin cantidad de reposición |
+| `fecha_fin` | fecha | No | INV-79: último día de un rango (máximo 90 días hábiles). La respuesta trae `rango`, con la mediana aproximada y sin cantidad de reposición. INV-80: un rango de exactamente 7, 15 o 30 días hábiles, con modelo, se pronostica con ese modelo (mediana y cantidad de reposición) y sin `rango` |
 
 Si llegan el código y el id, manda el código (`producto_id` sobre
 `id_producto`, `sucursal_id` sobre `id_sucursal`).
@@ -120,7 +121,7 @@ Si llegan el código y el id, manda el código (`producto_id` sobre
 | `id_producto` | entero | `id_producto` del producto |
 | `sucursal_id` | string | Nombre de la sucursal |
 | `id_sucursal` | entero | `id_sucursal` de la sucursal |
-| `horizonte_dias` | entero | El horizonte pedido (15) |
+| `horizonte_dias` | entero | El horizonte pedido o, con un rango del largo exacto de un modelo, ese largo (7, 15 o 30) |
 | `rama` | string | Modelo que hizo el pronóstico, según el patrón de venta del par (ver tabla de ramas) |
 | `prediccion_q50` | número | **Mediana** de la demanda acumulada en los 15 días hábiles: la mitad de las veces se vende menos y la otra mitad más. Es la cifra central del pronóstico |
 | `intervalo_confianza.limite_inferior` | número | Siempre `0.0`. No hay un modelo para el cuantil bajo |
@@ -150,6 +151,12 @@ dos temporadas) de la rama intermitente, la mediana y el límite superior no baj
 año antes, multiplicado por el crecimiento del negocio (las unidades de los 60 días hábiles hasta el último dato frente a las de un año
 antes) y por `factor_piso` de `models/nivel1_temporada.json`. La lista de estacionales y el crecimiento se calculan con la bodega cada
 vez que cambian los datos (`prediccion/temporada.py`). Vale igual para `/api/predict`, los traslados, las compras y la calibración.
+
+**Horizontes de 7 y 30 días (INV-80).** Cada horizonte con modelo propio trae sus tres ramas (`models/nivel1_h7_*.joblib`,
+`nivel1_h7_parametros_features.json` y `nivel1_h7_metadata.json`; igual con 30), entrenadas con la receta de 15 y el objetivo de
+su ventana. El factor de calendario, la venta del año anterior, la base del modelo y el piso de temporada se miden en la ventana
+del horizonte. Si faltan todos sus archivos, el horizonte no se ofrece; si falta alguno, el servicio no arranca. Un horizonte
+entra solo si su evaluación preregistrada lo decide (`notebooks/22_horizontes.py`).
 Sin `models/nivel1_temporada.json`, no hay piso. Evidencia: `docs/INV-81-requerimientos.md`, sección 9.
 
 **Ramas del modelo**
@@ -168,7 +175,7 @@ Sin `models/nivel1_temporada.json`, no hay piso. Evidencia: `docs/INV-81-requeri
 | 404 | El producto no existe | `Producto no encontrado en la bodega: NOEXISTE` |
 | 404 | La sucursal no existe | `Sucursal no encontrada en la bodega: MARTE` |
 | 404 | El par no tiene historia suficiente: menos de 30 días con venta o menos de 30 días hábiles de historia | `No hay historia suficiente para producto_id=00070, sucursal_id=GLORIETA: 20 días con venta hasta 2025-12-31 (el modelo exige al menos 30)` |
-| 422 | `horizonte` distinto de 15 | `Los modelos solo predicen demanda acumulada a 15 días hábiles -- horizonte=30 no está soportado sin reentrenar.` |
+| 422 | `horizonte` sin modelo | `Los modelos predicen demanda acumulada a 7, 15 o 30 días hábiles -- horizonte=10 no tiene modelo.` (la lista son los horizontes cargados) |
 | 422 | Sucursal no física (`BODEGA_CENTRAL`, `SIN_SUCURSAL`) | `La sucursal BODEGA_CENTRAL (bodega_central) no es una sucursal física: ...` |
 | 422 | `fecha_corte` posterior al último dato | `fecha_corte=2027-01-01 es posterior al último dato de la bodega (2025-12-31).` |
 | 422 | Falta el producto o la sucursal, o un campo tiene un tipo inválido | Formato de validación (lista), p. ej. `indicar producto_id (codigo_item) o id_producto` |

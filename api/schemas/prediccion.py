@@ -13,14 +13,17 @@ class PrediccionRequest(BaseModel):
     id_producto: int | None = Field(None, description="Alternativa a producto_id: dw.dim_producto.id_producto.")
     sucursal_id: str | None = Field(None, description="Nombre de la sucursal: PRINCIPAL, LA 21 o GLORIETA.")
     id_sucursal: int | None = Field(None, description="Alternativa a sucursal_id: dw.dim_sucursal.id_sucursal.")
-    horizonte: int = Field(..., description="Días hábiles del pronóstico. Solo se acepta 15.")
+    horizonte: int = Field(..., description=("Días hábiles del pronóstico: 15, o 7 y 30 si el servicio de predicción tiene sus "
+                                              "modelos (INV-80); si no, 422."))
     fecha_corte: date | None = Field(
         None, description="Fecha de los datos con que se predice; por defecto, el último día con ventas.")
     fecha_inicio: date | None = Field(
         None, description=("Primer día de la ventana (INV-79). Pasada: con lo que se sabía el día hábil anterior y con lo "
                            "vendido. Futura: la ventana empieza ese día. Sin ella, después de la fecha de operación (hoy)."))
     fecha_fin: date | None = Field(
-        None, description="Último día de un rango (INV-79): la respuesta trae `rango`, aproximado. Máximo 90 días hábiles.")
+        None, description=("Último día de un rango (INV-79): la respuesta trae `rango`, aproximado. Máximo 90 días hábiles. "
+                           "INV-80: un rango de exactamente 7, 15 o 30 días hábiles se pronostica con ese modelo, con su "
+                           "cantidad de reposición y sin `rango`."))
 
     @model_validator(mode="after")
     def _fechas(self):
