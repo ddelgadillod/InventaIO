@@ -184,7 +184,7 @@ La de 15 días es idéntica a la del reentrenamiento del 14-dic: parametrizar la
 
 | Horizonte | Orígenes | Filas | Costo frente a lo de hoy | WAPE frente a lo de hoy | Cobertura (objetivo 0,893) | Cobertura de lo de hoy | Reglas |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 7 días | 11-abr a 23-sep | 86.443 (3513 productos) | +3,5 % [+2,1; +5,2] | +2,0 % [+1,3; +2,9] | 0,895 (cabeza 0,881, medio 0,885, cola 0,898) | 0,862 | E1, E2 y E3: **entra** |
+| 7 días (con la desviación 1) | 11-abr a 23-sep | 86.443 (3513 productos) | +4,2 % [+2,5; +6,6] | +2,2 % [+1,6; +2,7] | 0,894 (cabeza 0,869, medio 0,880, cola 0,898) | 0,862 | E1, E2 y E3: **entra** |
 | 30 días | 18-mar a 31-ago | 85.917 (3502 productos) | +2,3 % [+0,3; +4,1] | +0,2 % [−0,2; +0,5] | 0,887 (cabeza 0,875, medio 0,881, cola 0,888) | 0,930 | E1, E2 y E3: **entra** |
 
 Mejora positiva = el modelo propio pierde menos que lo de hoy. Lo de hoy es el modelo de 15 días reentrenado en cada corte con los
@@ -201,4 +201,17 @@ mismos datos: el reparto (×7/15) para 7 días y las dos ventanas encadenadas pa
 
 Exportados con la receta y todas las filas sin máscara: `models/nivel1_h7_*` y `models/nivel1_h30_*` (las tres ramas, los parámetros y
 los metadatos), con sus huellas en `SHA256SUMS`. En el servicio suman menos de 35 MiB de memoria.
+
+### 9.4 Desviación 1: la venta del año anterior de una semana
+
+En staging, ya integrados los paquetes, un producto navideño daba 0 para la semana y no tenía piso de temporada, mientras que a 15 y
+30 días sí. La causa era la regla de INV-81: exige 10 días hábiles del negocio en las fechas del año anterior, pensada para ventanas de
+15 días, y una semana nunca llega a 10. Así, la variable quedaba sin dato en todas las ventanas de 7 días y el piso nunca se aplicaba.
+
+- **Corrección:** el mínimo es el menor entre 10 y dos tercios de los días de la ventana. Con 15 y 30 días sigue en 10, así que sus
+  matrices y paquetes no cambian; con 7 días pasa a 5.
+- **Lo que se repitió**, declarado en el preregistro antes de correr: la matriz de 7 días y su evaluación, con las mismas reglas,
+  orígenes y referencia (runs `matriz_h7_desviacion1` y `evaluacion_h7` con el motivo).
+- **Resultado:** la primera corrida daba +3,5 % de costo [+2,1; +5,2] y +2,0 % de WAPE; con la variable informada, +4,2 % [+2,5; +6,6]
+  y +2,2 %. El paquete de 7 días se exportó de nuevo; los de las ramas suaves y los parámetros no cambiaron.
 

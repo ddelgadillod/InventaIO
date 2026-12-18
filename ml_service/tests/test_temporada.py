@@ -24,6 +24,19 @@ def test_rango_del_anio_anterior_y_sin_dato():
     assert tp.rango_anio_anterior(pd.DatetimeIndex([]), "2025-12-14", "2025-12-28") is None
 
 
+def test_una_semana_tambien_tiene_anio_anterior():
+    """INV-80: con el mínimo fijo de 10, una ventana de 7 días quedaba siempre sin dato; ahora pide dos tercios (5)."""
+    h = pd.date_range("2024-07-01", "2025-12-31", freq="D")
+    assert tp.rango_anio_anterior(h, "2025-12-18", "2025-12-24") == (pd.Timestamp("2024-12-19"), pd.Timestamp("2024-12-25"))
+    con_hueco = h[(h < "2024-12-21") | (h > "2024-12-24")]                                  # 3 días en la semana
+    assert tp.rango_anio_anterior(con_hueco, "2025-12-18", "2025-12-24") is None
+    medio_hueco = h[(h < "2024-12-23") | (h > "2024-12-24")]                                # 5 días en la semana
+    assert tp.rango_anio_anterior(medio_hueco, "2025-12-18", "2025-12-24") is not None
+    # con 15 y 30 días el mínimo sigue en 10
+    pocos = h[(h < "2024-12-19") | (h > "2025-01-08")]                                      # 7 + 2 = 9 días hábiles en 30
+    assert tp.rango_anio_anterior(pocos, "2025-12-11", "2026-01-09") is None
+
+
 def test_venta_en_el_rango():
     u = pd.Series([1.0, 2.0, 4.0], index=pd.to_datetime(["2024-12-14", "2024-12-15", "2024-12-30"]))
     assert tp.venta_en(u, (pd.Timestamp("2024-12-15"), pd.Timestamp("2024-12-29"))) == 2.0
