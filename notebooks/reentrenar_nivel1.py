@@ -50,11 +50,88 @@ B, SEMILLA = 2000, 0
 # Una feature se agrega aquí solo si una evaluación preregistrada lo decide. INV-81 (14-dic): la venta del año anterior
 # en la ventana, relativa a la base del modelo (confirmada en la temporada 2025; docs/INV-81-requerimientos.md).
 FEATURES_EXTRA = ["venta_aa_rel"]
+# INV-80: un origen cada 15 días hábiles para los tres horizontes (decisión del usuario del 17-dic)
+PASO_ORIGENES = 15
 
 
 def features_receta(vigentes):
     """Las features del vigente más las de la receta, sin repetir (un paquete ya promovido las trae)."""
     return list(dict.fromkeys([*vigentes, *FEATURES_EXTRA]))
+
+
+def rejilla_horizonte(habiles, horizonte, paso=PASO_ORIGENES):
+    """Índices de los orígenes, uno cada `paso` días hábiles hacia atrás desde el último con la ventana de `horizonte` días
+    completa (INV-80: la misma rejilla de 15 para los tres horizontes). Con `horizonte` 15 son los de siempre
+    (`ex.rejilla(habiles, ancla=último, hasta=último)`)."""
+    ancla = len(habiles) - 1 - horizonte
+    return np.arange(ancla % paso, ancla + 1, paso)
+
+
+def armar_matriz(dw, parametros, horizonte=ex.HORIZONTE):
+    """La matriz de la receta para un horizonte: orígenes de `rejilla_horizonte`, sobre los pares de las sucursales modeladas
+    cuyo producto está en el catálogo del DW, con las features de `features_par` (el factor de calendario y la venta del año
+    anterior en la ventana de `horizonte` días) y el objetivo `y` (las unidades de esa ventana). Devuelve (filas, info,
+    estrato por par, contexto) con el contexto que necesitan las columnas de otras ventanas (INV-80)."""
+    t0 = time.time()
+    parametros = {**parametros, "horizonte": horizonte}
+    netas = hold.ventas_netas(dw)
+    habiles = pd.DatetimeIndex(sorted(netas["fecha"].unique()))
+    marcas = pd.read_csv(dw / "dim_tiempo.csv", parse_dates=["fecha"]).set_index("fecha")
+    calendario = hold.Calendario(habiles=habiles, marcas=marcas)
+    idx = rejilla_horizonte(habiles, horizonte)
+    ultimo = habiles[idx[-1]]                                              # último origen con la ventana completa
+    span = np.array([(habiles[i + horizonte] - habiles[i + 1]).days + 1 for i in idx])
+    idx = idx[span <= horizonte * hold.TOLERANCIA_EMPALME]
+    tipos = pd.read_csv(dw / "dim_sucursal.csv").set_index("nombre")["tipo"]
+    modeladas = set(tipos[tipos.isin(parametros["tipos_sucursal_modelo"])].index)
+    productos = pd.read_csv(dw / "dim_producto.csv", dtype={"codigo_item": str}).set_index("codigo_item")
+    netas = netas[netas["sucursal"].isin(modeladas) & netas["codigo_item"].isin(productos.index)]
+    series = {k: pd.Series(g["cantidad"].to_numpy(), index=pd.DatetimeIndex(g["fecha"]))
+              for k, g in netas.groupby(["codigo_item", "sucursal"], sort=True)}
+    atributos = productos[list(parametros["condiciones_producto"].values())].to_dict("index")
+    filas, _ = hold.construir_filas(series, atributos, calendario, habiles[idx], parametros)
+    pares = [f"{c}|{s}" for c, s in series]
+    clave = netas["codigo_item"] + "|" + netas["sucursal"]
+    x = (netas.assign(par=clave).pivot_table(index="fecha", columns="par", values="cantidad", aggfunc="sum")
+         .reindex(index=habiles, columns=pares).fillna(0.0).to_numpy(dtype=float))
+    acumulada = np.cumsum(x, axis=0)
+    acum_aa = tp.acumulada(x)
+    extra = []
+    for i in idx:
+        origen = habiles[i]
+        dias = calendario.proximos_habiles(origen, horizonte)
+        # INV-81: sin dato (y no cero) cuando el año anterior cae en un hueco de la bodega; igual que el servicio
+        venta_aa = tp.venta_anio_anterior(acum_aa, habiles, dias[0], dias[-1])
+        extra.append(pd.DataFrame({"par": pares, "fecha_origen": origen, "y": x[i + 1:i + 1 + horizonte].sum(axis=0),
+                                   "fin_ventana": habiles[i + horizonte], "venta_aa_matriz": venta_aa,
+                                   "razon_aa": venta_aa / (ex.trail_anio_anterior(acumulada, habiles, origen, horizonte) + 1.0),
+                                   "mes_origen": origen.month, "dias_naturales_ventana": (dias[-1] - origen).days,
+                                   **ex.marcas_ventana(marcas, dias)}))
+    filas["par"] = filas["codigo_item"] + "|" + filas["sucursal"]
+    filas = filas.merge(pd.concat(extra, ignore_index=True), on=["par", "fecha_origen"], how="left", validate="one_to_one")
+    # venta_aa y venta_aa_rel vienen de features_par, como en el servicio; la de la matriz debe ser la misma
+    dif = (filas["venta_aa"] - filas["venta_aa_matriz"]).abs().max()
+    assert (filas["venta_aa"].isna() == filas["venta_aa_matriz"].isna()).all() and not dif > 1e-9, \
+        f"la venta del año anterior de las features difiere de la de la matriz: {dif}"
+    filas = filas.drop(columns="venta_aa_matriz")
+    filas["rama"] = [hold.determinar_rama(r) for r in filas[["familia_modelo", "cond2_perecedero"]].to_dict("records")]
+    # estratos al corte (últimos 365 días hábiles) y máscara de censura con la foto del DW
+    vol = pd.Series(x[-365:].sum(axis=0), index=list(series))
+    estrato_por_par = re_.estratos_al_corte(vol)
+    filas["estrato"] = [estrato_por_par.get((c, s), "cola") for c, s in zip(filas["codigo_item"], filas["sucursal"])]
+    inv = pd.read_csv(dw / "fact_inventario.csv", dtype={"codigo_item": str}, parse_dates=["fecha"])
+    fecha_foto = inv["fecha"].max()
+    ultima = (netas[netas["fecha"] <= fecha_foto].groupby(["codigo_item", "sucursal"], as_index=False)["fecha"].max()
+              .rename(columns={"fecha": "ultima"}))
+    foto = inv[inv["fecha"] == fecha_foto].rename(columns={"stock_disponible": "cantidad"})
+    eventos = re_.eventos_censura(foto[["codigo_item", "sucursal", "cantidad"]], ultima, fecha_foto, habiles)
+    filas["enmascarada"] = re_.mascara_censura(filas, eventos)
+    info = dict(origenes=int(len(idx)), filas=int(len(filas)), corte=str(habiles[-1].date()), horizonte=horizonte,
+                ultimo_origen=str(ultimo.date()), foto_inventario=str(fecha_foto.date()),
+                filas_enmascaradas=int(filas["enmascarada"].sum()),
+                pares_por_estrato=pd.Series(estrato_por_par).value_counts().to_dict(), segundos=round(time.time() - t0))
+    contexto = dict(calendario=calendario, habiles=habiles, pares=pares, acum_aa=acum_aa, parametros=parametros)
+    return filas, info, estrato_por_par, contexto
 
 
 def _git(repo, *args):
@@ -99,64 +176,8 @@ class Operaciones:
     def matriz(self):
         if self._matriz is not None:
             return self._matriz
-        t0 = time.time()
         parametros = json.loads((self.repo / "models" / "nivel1_parametros_features.json").read_text())
-        netas = hold.ventas_netas(self.dw)
-        habiles = pd.DatetimeIndex(sorted(netas["fecha"].unique()))
-        marcas = pd.read_csv(self.dw / "dim_tiempo.csv", parse_dates=["fecha"]).set_index("fecha")
-        calendario = hold.Calendario(habiles=habiles, marcas=marcas)
-        ultimo = habiles[len(habiles) - 1 - ex.HORIZONTE]                     # último origen con la ventana completa
-        idx = ex.rejilla(habiles, ancla=ultimo, hasta=ultimo)
-        span = np.array([(habiles[i + ex.HORIZONTE] - habiles[i + 1]).days + 1 for i in idx])
-        idx = idx[span <= ex.HORIZONTE * hold.TOLERANCIA_EMPALME]
-        tipos = pd.read_csv(self.dw / "dim_sucursal.csv").set_index("nombre")["tipo"]
-        modeladas = set(tipos[tipos.isin(parametros["tipos_sucursal_modelo"])].index)
-        productos = pd.read_csv(self.dw / "dim_producto.csv", dtype={"codigo_item": str}).set_index("codigo_item")
-        netas = netas[netas["sucursal"].isin(modeladas) & netas["codigo_item"].isin(productos.index)]
-        series = {k: pd.Series(g["cantidad"].to_numpy(), index=pd.DatetimeIndex(g["fecha"]))
-                  for k, g in netas.groupby(["codigo_item", "sucursal"], sort=True)}
-        atributos = productos[list(parametros["condiciones_producto"].values())].to_dict("index")
-        filas, _ = hold.construir_filas(series, atributos, calendario, habiles[idx], parametros)
-        pares = [f"{c}|{s}" for c, s in series]
-        clave = netas["codigo_item"] + "|" + netas["sucursal"]
-        x = (netas.assign(par=clave).pivot_table(index="fecha", columns="par", values="cantidad", aggfunc="sum")
-             .reindex(index=habiles, columns=pares).fillna(0.0).to_numpy(dtype=float))
-        acumulada = np.cumsum(x, axis=0)
-        acum_aa = tp.acumulada(x)
-        extra = []
-        for i in idx:
-            origen = habiles[i]
-            dias = calendario.proximos_habiles(origen, ex.HORIZONTE)
-            # INV-81: sin dato (y no cero) cuando el año anterior cae en un hueco de la bodega; igual que el servicio
-            venta_aa = tp.venta_anio_anterior(acum_aa, habiles, dias[0], dias[-1])
-            extra.append(pd.DataFrame({"par": pares, "fecha_origen": origen, "y": x[i + 1:i + 1 + ex.HORIZONTE].sum(axis=0),
-                                       "fin_ventana": habiles[i + ex.HORIZONTE], "venta_aa_matriz": venta_aa,
-                                       "razon_aa": venta_aa / (ex.trail_anio_anterior(acumulada, habiles, origen) + 1.0),
-                                       "mes_origen": origen.month, "dias_naturales_ventana": (dias[-1] - origen).days,
-                                       **ex.marcas_ventana(marcas, dias)}))
-        filas["par"] = filas["codigo_item"] + "|" + filas["sucursal"]
-        filas = filas.merge(pd.concat(extra, ignore_index=True), on=["par", "fecha_origen"], how="left", validate="one_to_one")
-        # venta_aa y venta_aa_rel vienen de features_par, como en el servicio; la de la matriz debe ser la misma
-        dif = (filas["venta_aa"] - filas["venta_aa_matriz"]).abs().max()
-        assert (filas["venta_aa"].isna() == filas["venta_aa_matriz"].isna()).all() and not dif > 1e-9, \
-            f"la venta del año anterior de las features difiere de la de la matriz: {dif}"
-        filas = filas.drop(columns="venta_aa_matriz")
-        filas["rama"] = [hold.determinar_rama(r) for r in filas[["familia_modelo", "cond2_perecedero"]].to_dict("records")]
-        # estratos al corte (últimos 365 días hábiles) y máscara de censura con la foto del DW
-        vol = pd.Series(x[-365:].sum(axis=0), index=list(series))
-        self.estrato_por_par = re_.estratos_al_corte(vol)
-        filas["estrato"] = [self.estrato_por_par.get((c, s), "cola") for c, s in zip(filas["codigo_item"], filas["sucursal"])]
-        inv = pd.read_csv(self.dw / "fact_inventario.csv", dtype={"codigo_item": str}, parse_dates=["fecha"])
-        fecha_foto = inv["fecha"].max()
-        ultima = (netas[netas["fecha"] <= fecha_foto].groupby(["codigo_item", "sucursal"], as_index=False)["fecha"].max()
-                  .rename(columns={"fecha": "ultima"}))
-        foto = inv[inv["fecha"] == fecha_foto].rename(columns={"stock_disponible": "cantidad"})
-        eventos = re_.eventos_censura(foto[["codigo_item", "sucursal", "cantidad"]], ultima, fecha_foto, habiles)
-        filas["enmascarada"] = re_.mascara_censura(filas, eventos)
-        self.info_matriz = dict(origenes=int(len(idx)), filas=int(len(filas)), corte=str(habiles[-1].date()),
-                                ultimo_origen=str(ultimo.date()), foto_inventario=str(fecha_foto.date()),
-                                filas_enmascaradas=int(filas["enmascarada"].sum()),
-                                pares_por_estrato=pd.Series(self.estrato_por_par).value_counts().to_dict(), segundos=round(time.time() - t0))
+        filas, self.info_matriz, self.estrato_por_par, _ = armar_matriz(self.dw, parametros, ex.HORIZONTE)
         filas.to_parquet(self.cache / "matriz.parquet", index=False)
         self._matriz = filas
         return filas
