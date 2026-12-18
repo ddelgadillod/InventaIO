@@ -8,7 +8,7 @@ import pytest
 from agente.fidelidad import verificar
 from herramientas import catalogo as cat
 from herramientas.base import ErrorArgumentos
-from herramientas.catalogo import POR_NOMBRE, horizonte_texto, veredicto
+from herramientas.catalogo import POR_NOMBRE, horizonte_texto, resolver_fecha, veredicto
 
 HOY = date(2026, 11, 18)
 
@@ -56,3 +56,12 @@ def test_el_cierre_dice_los_dias_del_horizonte():
     assert verificar("Son 1.400 unidades.", "", [pronostico]).cierre() == (
         "Pronóstico de los 30 días hábiles desde el 13 de diciembre (14 de diciembre al 13 de enero de 2027). "
         "Ventas cargadas hasta el 30 de septiembre de 2026.")
+
+
+@pytest.mark.parametrize("texto", ["2028", "el 2028", "en el 2028", "en el año 2028", "el año 2028"])
+def test_un_anio_suelto_es_de_enero_a_diciembre(texto):
+    assert resolver_fecha(texto, HOY) == (date(2028, 1, 1), date(2028, 12, 31))
+
+
+def test_un_mes_suelto_sigue_siendo_el_mas_cercano():
+    assert resolver_fecha("enero", HOY) == (date(2027, 1, 1), date(2027, 1, 31))

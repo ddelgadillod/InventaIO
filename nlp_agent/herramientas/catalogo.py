@@ -359,7 +359,8 @@ def resolver_fecha(texto: str, referencia: date) -> tuple[date, date | None]:
     """INV-79 (pronóstico para una fecha elegida): un día o un periodo en español → (inicio, fin). fin es None para un
     día; para un periodo con nombre («la próxima semana», «diciembre») es su último día. `referencia` es hoy en Bogotá.
     Acepta «2026-12-15», «15/12/2026», «15 de diciembre (de 2026)», «hoy», «mañana», «pasado mañana», «ayer», «el
-    viernes», «esta semana», «la próxima semana», «este mes», «el próximo mes» y un mes por nombre."""
+    viernes», «esta semana», «la próxima semana», «este mes», «el próximo mes», un mes por nombre y, INV-80, un año suelto
+    («en el 2028»: del 1 de enero al 31 de diciembre; el servicio dice si el calendario o el máximo de 90 días no lo cubren)."""
     t = normal(texto)
     if m := FECHA_ISO.match(texto.strip()):
         try:
@@ -405,6 +406,9 @@ def resolver_fecha(texto: str, referencia: date) -> tuple[date, date | None]:
             except ValueError as exc:
                 raise ErrorHerramienta(422, f"La fecha «{texto}» no existe.") from exc
         return _anio_cercano(mes, dia, referencia), None
+    if m := re.fullmatch(r"(?:en )?(?:el )?(?:ano )?(\d{4})", t):
+        anio = int(m.group(1))
+        return date(anio, 1, 1), date(anio, 12, 31)
     if (m := re.fullmatch(r"(?:el mes de |en )?([a-z]+)(?: (?:de |del )?(\d{4}))?", t)) and (mes := _mes_de(m.group(1))):
         anio = int(m.group(2)) if m.group(2) else _anio_cercano(mes, 15, referencia).year
         return date(anio, mes, 1), _fin_de_mes(anio, mes)
