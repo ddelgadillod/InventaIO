@@ -14,7 +14,8 @@ class PrediccionRequest(BaseModel):
     id_producto: int | None = Field(None, description="Alternativa a producto_id: dw.dim_producto.id_producto.")
     sucursal_id: str | None = Field(None, description="Nombre de la sucursal, ej. 'PRINCIPAL'.")
     id_sucursal: int | None = Field(None, description="Alternativa a sucursal_id: dw.dim_sucursal.id_sucursal.")
-    horizonte: int = Field(..., description="Horizonte de pronóstico en días hábiles. Solo 15 está soportado.")
+    horizonte: int = Field(..., description=("Horizonte de pronóstico en días hábiles: 15 y, con su modelo propio en models/, 7 y 30 "
+                                              "(INV-80). Con fecha_fin manda el largo del rango."))
     fecha_corte: date | None = Field(
         None,
         description=("Fecha de los datos con que se calcula la predicción (as-of). Por defecto, el último día "
@@ -82,7 +83,8 @@ class PrediccionResponse(BaseModel):
     id_producto: int = Field(..., description="dw.dim_producto.id_producto.")
     sucursal_id: str = Field(..., description="Nombre de la sucursal.")
     id_sucursal: int = Field(..., description="dw.dim_sucursal.id_sucursal.")
-    horizonte_dias: int = Field(..., description="Días hábiles del pronóstico (15).")
+    horizonte_dias: int = Field(..., description=("Días hábiles del pronóstico: el horizonte pedido o, con un rango del largo exacto de un "
+                                                 "modelo (7, 15 o 30), ese largo (INV-80)."))
     rama: str = Field(
         ..., description=("Rama de enrutamiento del modelo (ADI/CV2, INV-14/15): intermitente, suave_no_perecedero "
                           "o suave_perecedero."),

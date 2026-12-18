@@ -431,12 +431,13 @@ export function getCalibracion(op) {
   return apiFetch('/ml/calibracion', op)
 }
 
-export function predecir({ idProducto, idSucursal, fechaInicio, fechaFin }, op) {
+// INV-80: horizonte de 7, 15 o 30 días hábiles; con fechaFin manda el largo del rango
+export function predecir({ idProducto, idSucursal, fechaInicio, fechaFin, horizonte = 15 }, op) {
   return apiFetch('/ml/predict', {
     ...conTimeoutML(op),
     method: 'POST',
     body: {
-      id_producto: idProducto, id_sucursal: idSucursal, horizonte: 15,
+      id_producto: idProducto, id_sucursal: idSucursal, horizonte,
       ...(fechaInicio ? { fecha_inicio: fechaInicio } : {}),
       ...(fechaFin ? { fecha_fin: fechaFin } : {}),
     },

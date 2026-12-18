@@ -18,6 +18,7 @@ from prediccion.operacion import (
     ventana,
 )
 from prediccion.rango import (
+    VENTANA,
     FechaInvalida,
     armar_rango,
     resolver_inicio,
@@ -28,6 +29,12 @@ from prediccion.servicio import pronosticar_par
 from schemas.prediccion import IntervaloConfianza, PrediccionRequest, PrediccionResponse
 
 router = APIRouter(prefix="/api", tags=["Predicción"])
+
+
+def _lista(horizontes) -> str:
+    """«7, 15 o 30»"""
+    h = [str(x) for x in horizontes]
+    return h[0] if len(h) == 1 else f"{', '.join(h[:-1])} o {h[-1]}"
 
 
 def _no_disponible(detalle: str) -> HTTPException:
@@ -59,18 +66,18 @@ def _sin_historia(producto: dict, sucursal: dict, e: HistoriaInsuficiente) -> HT
 )
 def predict(payload: PrediccionRequest, request: Request) -> PrediccionResponse:
     settings = get_settings()
-    if payload.horizonte != settings.HORIZONTE_SOPORTADO:
+    bodega = request.app.state.bodega
+    modelo_loader = request.app.state.modelo_loader
+    # INV-80: el de 15 días y los horizontes con modelo propio (7 y 30, si sus paquetes están en models/)
+    disponibles = getattr(modelo_loader, "horizontes", [settings.HORIZONTE_SOPORTADO])
+    if payload.horizonte not in disponibles:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
-                f"Los modelos solo predicen demanda acumulada a "
-                f"{settings.HORIZONTE_SOPORTADO} días hábiles -- "
-                f"horizonte={payload.horizonte} no está soportado sin reentrenar."
+                f"Los modelos predicen demanda acumulada a {_lista(disponibles)} días hábiles -- "
+                f"horizonte={payload.horizonte} no tiene modelo."
             ),
         )
-
-    bodega = request.app.state.bodega
-    modelo_loader = request.app.state.modelo_loader
     parametros = modelo_loader.parametros_features
 
     try:
@@ -107,7 +114,14 @@ def predict(payload: PrediccionRequest, request: Request) -> PrediccionResponse:
             tramos = tramos_rango(calendario, inicio, payload.fecha_fin) if payload.fecha_fin is not None else None
         except FechaInvalida as e:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
-        ventana_desde, ventana_hasta = ventana(calendario, inicio, payload.horizonte)
+        # INV-80: un rango del largo exacto de un modelo (7, 15 o 30 días hábiles) se pronostica con ese modelo, con su
+        # cantidad de reposición; otro largo, aproximado con el de 15 (INV-79). Con fecha_fin manda el rango
+        horizonte = payload.horizonte
+        if tramos is not None:
+            largo = sum(t.dias_habiles for t in tramos)
+            horizonte, tramos = (largo, None) if largo in disponibles else (VENTANA, tramos)
+        modelos = modelo_loader.para_horizonte(horizonte) if horizonte != VENTANA else modelo_loader
+        ventana_desde, ventana_hasta = ventana(calendario, inicio, horizonte)
         sin_datos = dias_habiles_entre(calendario, fecha, inicio)
         unidades = bodega.ventas_diarias(producto["codigo_item"], sucursal["nombre"], hasta=fecha)
         # lo vendido después de la fecha de los datos, solo para comparar (nunca entra en las features)
@@ -123,7 +137,7 @@ def predict(payload: PrediccionRequest, request: Request) -> PrediccionResponse:
     # INV-22: el cálculo vive en prediccion/servicio.py (lo comparte la
     # recomendación de transferencias); mismos errores que antes.
     try:
-        pronostico = pronosticar_par(modelo_loader, producto, sucursal["nombre"], unidades, calendario, fecha, inicio=inicio)
+        pronostico = pronosticar_par(modelos, producto, sucursal["nombre"], unidades, calendario, fecha, inicio=inicio)
         rango = None
         if tramos:
             q50s = [pronostico.q50] + [pronosticar_par(modelo_loader, producto, sucursal["nombre"], unidades, calendario,
@@ -139,7 +153,7 @@ def predict(payload: PrediccionRequest, request: Request) -> PrediccionResponse:
         prediccion_q50=pronostico.q50,
         limite_superior=pronostico.limite_superior,
         alpha_negocio=pronostico.alpha_negocio,
-        horizonte=payload.horizonte,
+        horizonte=horizonte,
         se_vende_por_kilo=bool(producto.get("se_vende_por_kilo")),
         venta_anio_anterior=pronostico.venta_anio_anterior,
         piso_temporada=pronostico.piso_temporada,
@@ -150,7 +164,7 @@ def predict(payload: PrediccionRequest, request: Request) -> PrediccionResponse:
         id_producto=producto["id_producto"],
         sucursal_id=sucursal["nombre"],
         id_sucursal=sucursal["id_sucursal"],
-        horizonte_dias=payload.horizonte,
+        horizonte_dias=horizonte,
         rama=pronostico.rama,
         prediccion_q50=round(pronostico.q50, 2),
         intervalo_confianza=IntervaloConfianza(
@@ -160,7 +174,7 @@ def predict(payload: PrediccionRequest, request: Request) -> PrediccionResponse:
         ),
         interpretacion=interpretacion,
         fecha_features=fecha.date().isoformat(),
-        modelo_entrenado_en=modelo_loader.fecha_entrenamiento,
+        modelo_entrenado_en=modelos.fecha_entrenamiento,
         fecha_datos=fecha.date().isoformat(),
         fecha_operacion=inicio.date().isoformat(),
         ventana_desde=ventana_desde.date().isoformat(),

@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "fecha_preregistro": "2026-12-17",
+  "estado": "preregistrado antes de armar las matrices de 7 y 30 días y antes de entrenar o evaluar cualquier modelo de esos horizontes",
+  "hu": "INV-80",
+  "proposito": "Decidir si los pronósticos de 7 y 30 días hábiles (una semana y un mes: el negocio vende los siete días) tienen su propio modelo, con mediana y cantidad de reposición, en vez del reparto y las ventanas encadenadas del modelo de 15 días que se usan hoy (decisión 53).",
+  "decision_usuario": {
+    "fecha": "2026-12-17",
+    "uso": "el modelo propio solo con un rango de exactamente 7 o 30 días hábiles, o con el horizonte 7 o 30 en el API; otros largos siguen aproximados",
+    "regla": "frente a lo de hoy, con la regla de la promoción del reentrenamiento (E1, E2 y E3), en los últimos 12 orígenes",
+    "matriz": "un origen cada 15 días hábiles para los tres horizontes, con las mismas variables e hiperparámetros, sin búsqueda",
+    "vera": "un mes o un año sueltos, solo si sobra tiempo"
+  },
+  "advertencias": [
+    "Los orígenes de 2026 ya los usaron la promoción del reentrenamiento (INV-62), el holdout y la exploración de INV-63 y las evaluaciones de INV-75 e INV-81, todas con el horizonte de 15 días. Ningún modelo de 7 o 30 días se ha entrenado ni evaluado con la receta de hoy.",
+    "El cuaderno 10 (septiembre de 2026, receta anterior) midió los horizontes de 7 y 30 días frente a la media móvil, no frente al reparto: es la única evidencia previa.",
+    "Con un origen cada 15 días, las ventanas de 30 días de orígenes vecinos se solapan. El intervalo por bootstrap de productos se calcula igual."
+  ],
+  "datos": {
+    "dw": "data/processed_real/operacion_2026-09-30 (la bodega de operación, la misma del reentrenamiento programado)",
+    "matriz": "armar_matriz de notebooks/reentrenar_nivel1.py con cada horizonte: los mismos pares, variables, estratos y máscara de censura que la receta",
+    "rejilla": "un origen cada 15 días hábiles hacia atrás desde el último con la ventana completa de cada horizonte; descarta las ventanas que abarcan más de 1,6 × horizonte días naturales",
+    "rama_con_regla": "intermitente; las suaves usan la base de hoy (media móvil con cuantil empírico) medida en el horizonte y se reporta su cobertura"
+  },
+  "horizontes": [7, 30],
+  "candidato": {
+    "receta": "LightGBM cuantílico relativo de la receta vigente (las features del paquete de 15 días), con los hiperparámetros del paquete y la calibración split-CQR por estrato (el 20 % más reciente del entrenamiento)",
+    "base": "nivel_medio_60d × horizonte + 1",
+    "variables_por_horizonte": "el factor de calendario y la venta del año anterior se miden en la ventana objetivo del horizonte; las demás son las de siempre",
+    "entrenamiento": "las filas de la rama intermitente sin máscara de censura cuya ventana termina antes del primer origen del corte (purge)"
+  },
+  "referencia": {
+    "modelo": "la receta de 15 días reentrenada en cada corte con las filas de la matriz de 15 cuya ventana termina antes del primer origen del corte (los mismos datos que el candidato)",
+    "h7": "reparto: la mediana y el cuantil de negocio de la ventana de 15 días que empieza en el origen, por 7/15",
+    "h30": "ventanas encadenadas: la suma de la mediana (y del cuantil de negocio) de la ventana de 15 días que empieza en el origen y de la siguiente, con las variables del origen y el factor de calendario y la venta del año anterior de cada ventana",
+    "piso_de_temporada": "no se aplica ni al candidato ni a la referencia: en el servicio se aplica igual a los dos"
+  },
+  "particion": {
+    "metodo": "re_.cortes_walk_forward: los últimos 12 orígenes con la ventana completa de cada horizonte, en tres cortes de cuatro",
+    "prueba": "todas las filas de la rama intermitente de los orígenes del corte"
+  },
+  "metricas": {
+    "costo": "0,25 por unidad faltante y 0,03 por unidad sobrante del cuantil de negocio frente a las unidades de la ventana",
+    "wape": "de la mediana",
+    "cobertura": "proporción de filas con unidades de la ventana menores o iguales al cuantil de negocio",
+    "objetivo_cobertura": 0.893,
+    "bootstrap": {"B": 2000, "semilla": 0, "unidad": "producto"}
+  },
+  "reglas": {
+    "E1": "mejora del costo frente a la referencia con el extremo bajo del intervalo del 95 % por encima de 0",
+    "E2": "el WAPE de la mediana no empeora frente a la referencia: extremo alto del intervalo de la mejora de 0 o más",
+    "E3": "cobertura de la rama y de cada estrato con 200 filas o más a 0,05 o menos de 0,893",
+    "veredicto": "un horizonte entra si cumple E1, E2 y E3. Se decide por horizonte: puede entrar uno solo"
+  },
+  "si_entra": "su paquete (las tres ramas, entrenadas con todas las filas sin máscara) y sus parámetros van a models/ con sus huellas; el servicio lo usa con los rangos de su largo exacto y el reentrenamiento programado lo reentrena y lo evalúa frente a su vigente",
+  "si_no_entra": "no tiene paquete: sus rangos siguen aproximados y la razón queda en la decisión de Confluence",
+  "mlflow": "experimento EDA-fix-nivel1-22-horizontes-2026: runs preregistro_horizontes_v1 (este archivo), matrices, evaluacion_h7, evaluacion_h30 y exportacion"
+}

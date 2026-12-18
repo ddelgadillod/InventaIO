@@ -137,10 +137,11 @@ def verificar_contra_14(matriz, hparams):
           + str({e: round(v, 3) for e, v in cal["por_estrato"].items()}))
 
 
-def entrenar_baseline(datos_rama, rama, estrato_por_par):
-    """`tipo='baseline_cuantil'`: sin modelo. Cuantiles empíricos de `y/(media_movil+1)` por estrato."""
+def entrenar_baseline(datos_rama, rama, estrato_por_par, horizonte=HORIZONTE):
+    """`tipo='baseline_cuantil'`: sin modelo. Cuantiles empíricos de `y/(media_movil+1)` por estrato. INV-80: `horizonte`
+    son los días hábiles del objetivo de `datos_rama` (15 por defecto)."""
     alpha = _alpha_negocio_de(rama)
-    piso = datos_rama["nivel_medio_60d"] * HORIZONTE
+    piso = datos_rama["nivel_medio_60d"] * horizonte
     razon = (datos_rama[TARGET] / (piso + 1.0)).to_numpy()
     clave = list(zip(datos_rama["codigo_item"].astype(str), datos_rama["sucursal"].astype(str)))
     est = np.array([estrato_por_par.get(k, "cola") for k in clave])
@@ -154,7 +155,7 @@ def entrenar_baseline(datos_rama, rama, estrato_por_par):
           + ", ".join(f"{e} {por_estrato[e]:.3f} (n={n_estrato[e]})" for e in ESTRATOS) + f" | global {global_q:.3f}")
     return {
         "tipo": "baseline_cuantil",
-        "horizonte": HORIZONTE,
+        "horizonte": horizonte,
         "razon_cuantil_por_estrato": por_estrato,
         "razon_cuantil_global": global_q,
         "filas_por_estrato": n_estrato,
