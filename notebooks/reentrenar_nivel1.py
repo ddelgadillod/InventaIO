@@ -52,6 +52,8 @@ B, SEMILLA = 2000, 0
 FEATURES_EXTRA = ["venta_aa_rel"]
 # INV-80: un origen cada 15 días hábiles para los tres horizontes (decisión del usuario del 17-dic)
 PASO_ORIGENES = 15
+# INV-80: los horizontes que se reentrenan si tienen paquete vigente en models/
+HORIZONTES_EXTRA = (7, 30)
 
 
 def features_receta(vigentes):
@@ -134,6 +136,12 @@ def armar_matriz(dw, parametros, horizonte=ex.HORIZONTE):
     return filas, info, estrato_por_par, contexto
 
 
+def horizontes_a_exportar(evaluacion):
+    """[(horizonte, evaluación)] de los que pasan la regla: el de 15 (los campos de siempre) y los de `horizontes` (INV-80)."""
+    salida = [(ex.HORIZONTE, evaluacion)] if evaluacion.get("cumple_15", evaluacion["cumple"]) else []
+    return salida + [(h, e) for h, e in sorted(evaluacion.get("horizontes", {}).items()) if e["cumple"]]
+
+
 def _git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
 
@@ -145,7 +153,8 @@ class Operaciones:
         self.cache = Path(os.environ.get("REENTRENAMIENTO_CACHE", Path.home() / ".cache" / "inventaio" / "reentrenamiento"))
         self.cache.mkdir(parents=True, exist_ok=True)
         self.inicio = datetime.now()
-        self._matriz = None
+        self._matrices, self.info_matrices = {}, {}
+        self.estrato_por_par = None
 
     # ── compuertas y versión ──
     def mlflow_ok(self):
@@ -173,28 +182,42 @@ class Operaciones:
         return fila["params.version_fecha"], fila["params.version_huella"]
 
     # ── matriz con el catálogo vivo ──
-    def matriz(self):
-        if self._matriz is not None:
-            return self._matriz
+    def matriz(self, horizonte=ex.HORIZONTE):
+        """La matriz de la receta para `horizonte` (INV-80: la misma rejilla para 7, 15 y 30), una vez por corrida."""
+        if horizonte in self._matrices:
+            return self._matrices[horizonte]
         parametros = json.loads((self.repo / "models" / "nivel1_parametros_features.json").read_text())
-        filas, self.info_matriz, self.estrato_por_par, _ = armar_matriz(self.dw, parametros, ex.HORIZONTE)
-        filas.to_parquet(self.cache / "matriz.parquet", index=False)
-        self._matriz = filas
+        filas, info, estratos, _ = armar_matriz(self.dw, parametros, horizonte)
+        filas.to_parquet(self.cache / ("matriz.parquet" if horizonte == ex.HORIZONTE else f"matriz_h{horizonte}.parquet"),
+                         index=False)
+        self.info_matrices[horizonte] = info
+        if horizonte == ex.HORIZONTE:
+            self.info_matriz, self.estrato_por_par = info, estratos
+        self._matrices[horizonte] = filas
         return filas
+
+    def horizontes_extra(self):
+        """INV-80: los horizontes con paquete vigente en models/ además del de 15 (los que entraron por su evaluación)."""
+        return [h for h in HORIZONTES_EXTRA if (self.repo / "models" / f"nivel1_h{h}_intermitente.joblib").is_file()]
+
+    def _vigente(self, horizonte):
+        nombre = "nivel1_intermitente.joblib" if horizonte == ex.HORIZONTE else f"nivel1_h{horizonte}_intermitente.joblib"
+        return joblib.load(self.repo / "models" / nombre)
 
     def _especificacion(self, vigente):
         return ("lgb", features_receta(vigente["features"]))
 
     # ── evaluación walk-forward frente al vigente ──
-    def evaluar(self):
-        m = self.matriz()
-        vigente = joblib.load(self.repo / "models" / "nivel1_intermitente.joblib")
+    def _evaluar_horizonte(self, horizonte):
+        m = self.matriz(horizonte)
+        vigente = self._vigente(horizonte)
         inter = m[m["rama"] == "intermitente"].reset_index(drop=True)
         spec = self._especificacion(vigente)
         partes = []
         for desde, hasta in re_.cortes_walk_forward(inter["fecha_origen"]):
             tr, te = ex.particion(inter["fecha_origen"], inter["fin_ventana"], desde, hasta)
-            modelo = expl.entrenar("candidato", spec, inter[tr & ~inter["enmascarada"].to_numpy()], vigente["hparams"])
+            modelo = expl.entrenar("candidato", spec, inter[tr & ~inter["enmascarada"].to_numpy()], vigente["hparams"],
+                                   horizonte=horizonte)
             d = inter[te].copy()
             d["p50_cand"], d["pneg_cand"] = expl.predecir(modelo, d)
             d["p50_vig"], d["pneg_vig"] = hold.predecir_lote(vigente, d)
@@ -207,67 +230,91 @@ class Operaciones:
         return dict(cumple=regla["cumple"] or forzado, cumple_regla=regla["cumple"], forzado=forzado, E1=regla["E1"], E2=regla["E2"], E3=regla["E3"], mejora_costo=regla["mejora_costo"],
                     costo_ic=regla["costo_ic"], mejora_wape=regla["mejora_wape"], wape_ic=regla["wape_ic"],
                     coberturas=regla["detalle_e3"].to_dict("records"), n_filas=int(len(d)), n_origenes=int(d["fecha_origen"].nunique()),
-                    matriz=self.info_matriz)
+                    matriz=self.info_matrices[horizonte])
 
-    # ── exportación del candidato a su rama ──
-    def exportar(self, evaluacion):
+    def evaluar(self):
+        """La regla de promoción del horizonte de 15 (los campos de siempre) y, INV-80, la de cada horizonte con paquete en
+        `horizontes`. `cumple` si alguno pasa: se exportan solo los que pasan."""
+        e15 = self._evaluar_horizonte(ex.HORIZONTE)
+        extras = {h: self._evaluar_horizonte(h) for h in self.horizontes_extra()}
+        return {**e15, "cumple_15": e15["cumple"], "horizontes": extras,
+                "cumple": e15["cumple"] or any(e["cumple"] for e in extras.values())}
+
+    # ── exportación de los candidatos que pasan, en una sola rama ──
+    def _paquetes(self, horizonte):
         from exportar_modelos_nivel1_v2 import entrenar_baseline
-        m = self.matriz().copy()
+        m = self.matriz(horizonte).copy()
         m[TARGET] = m["y"]
-        vigente = joblib.load(self.repo / "models" / "nivel1_intermitente.joblib")
+        vigente = self._vigente(horizonte)
         entrenables = m[~m["enmascarada"]]
         features = features_receta(vigente["features"])
         paquetes = {}
         inter = entrenables[entrenables["rama"] == "intermitente"]
-        mod = expl.entrenar("final", ("lgb", features), inter, vigente["hparams"])
+        mod = expl.entrenar("final", ("lgb", features), inter, vigente["hparams"], horizonte=horizonte)
         paquetes["intermitente"] = {
-            "tipo": "relativo", "modelo_q50": mod["m50"], "modelo_qneg": mod["mneg"], "horizonte": ex.HORIZONTE, "base_offset": 1.0,
+            "tipo": "relativo", "modelo_q50": mod["m50"], "modelo_qneg": mod["mneg"], "horizonte": horizonte, "base_offset": 1.0,
             "offset_conformal_qneg": None, "hparams": vigente["hparams"], "estrato_por_par": self.estrato_por_par,
             "offset_relativo_por_estrato": mod["offsets"], "offset_relativo_global": mod["offset_global"],
             "calibracion": {"metodo": "split-CQR por estrato (INV-62)", "fraccion_calib": 0.2, "corte_fecha_origen": mod["corte_calib"],
                             "n_calib_por_estrato": mod["n_calib"]}}
         for rama in ("suave_no_perecedero", "suave_perecedero"):
-            paquetes[rama] = entrenar_baseline(entrenables[entrenables["rama"] == rama], rama, self.estrato_por_par)
+            paquetes[rama] = entrenar_baseline(entrenables[entrenables["rama"] == rama], rama, self.estrato_por_par, horizonte=horizonte)
         for rama, p in paquetes.items():
             n = int((entrenables["rama"] == rama).sum())
-            p.update({"rama": rama, "alpha_negocio": _alpha_negocio_de(rama), "features": features, "target": TARGET,
-                      "n_filas_entrenamiento": n})
+            p.update({"rama": rama, "alpha_negocio": _alpha_negocio_de(rama), "features": features,
+                      "target": TARGET if horizonte == ex.HORIZONTE else f"target_demanda_{horizonte}d", "n_filas_entrenamiento": n})
+        return paquetes, features
+
+    def _escribir(self, modelos, horizonte, evaluacion):
+        """Los paquetes de `horizonte` con sus parámetros y metadatos en `modelos` (los de 15 con sus nombres de siempre)."""
+        paquetes, features = self._paquetes(horizonte)
+        prefijo = "nivel1" if horizonte == ex.HORIZONTE else f"nivel1_h{horizonte}"
+        for rama, p in paquetes.items():
+            joblib.dump(p, modelos / f"{prefijo}_{rama}.joblib")
+        # el servicio exige que las features de los paquetes sean las de los parámetros (core/modelo_loader.py)
+        ruta_parametros = modelos / f"{prefijo}_parametros_features.json"
+        parametros = json.loads(ruta_parametros.read_text())
+        if parametros["features"] != features:
+            parametros["features"] = features
+            ruta_parametros.write_text(json.dumps(parametros, indent=2, ensure_ascii=False) + "\n")
+        ruta_metadata = modelos / f"{prefijo}_metadata.json"
+        metadata = json.loads(ruta_metadata.read_text())
+        metadata.update({"hu": "INV-62", "fecha_generacion": datetime.now(UTC).isoformat(), "features": features,
+                         "costos": COSTOS_SUPUESTOS, "alpha_negocio": ALPHA_NEGOCIO,
+                         "estratos": {"fecha_corte": evaluacion["matriz"]["corte"], "ventana_dias_habiles": 365,
+                                      "cortes_volumen_acumulado": [0.5, 0.8],
+                                      "pares_por_estrato": evaluacion["matriz"]["pares_por_estrato"]},
+                         "entrada_datos": dict(zip(("fecha_maxima", "huella_fact_ventas"), self.version())),
+                         "promocion": {k: evaluacion[k] for k in ("mejora_costo", "costo_ic", "mejora_wape", "wape_ic", "n_origenes")},
+                         "nota": "Candidato del reentrenamiento programado (INV-62); se integra por PR."})
+        if horizonte != ex.HORIZONTE:
+            metadata["horizonte"] = horizonte
+        for rama, p in paquetes.items():
+            metadata.setdefault("ramas", {})[rama] = {"archivo": f"{prefijo}_{rama}.joblib", "tipo_modelo": p["tipo"],
+                                                      "alpha_negocio": p["alpha_negocio"], "n_filas_entrenamiento": p["n_filas_entrenamiento"]}
+        ruta_metadata.write_text(json.dumps(metadata, indent=2, ensure_ascii=False, default=str))
+
+    def exportar(self, evaluacion):
+        a_exportar = horizontes_a_exportar(evaluacion)
         fecha = self.inicio.strftime("%Y%m%d")
         rama_git = f"reentrenamiento/{'prueba-' if evaluacion.get('forzado') else ''}{fecha}-{self.inicio:%H%M}"
         destino = Path(tempfile.mkdtemp(prefix="reentrenamiento-"))
         try:
             _git(self.repo, "worktree", "add", "-b", rama_git, str(destino), self.args.base)
             modelos = destino / "models"
-            for rama, p in paquetes.items():
-                joblib.dump(p, modelos / f"nivel1_{rama}.joblib")
-            # el servicio exige que las features de los paquetes sean las de los parámetros (core/modelo_loader.py)
-            ruta_parametros = modelos / "nivel1_parametros_features.json"
-            parametros = json.loads(ruta_parametros.read_text())
-            if parametros["features"] != features:
-                parametros["features"] = features
-                ruta_parametros.write_text(json.dumps(parametros, indent=2, ensure_ascii=False) + "\n")
-            metadata = json.loads((modelos / "nivel1_metadata.json").read_text())
-            metadata.update({"hu": "INV-62", "fecha_generacion": datetime.now(UTC).isoformat(), "features": features,
-                             "costos": COSTOS_SUPUESTOS, "alpha_negocio": ALPHA_NEGOCIO,
-                             "estratos": {"fecha_corte": evaluacion["matriz"]["corte"], "ventana_dias_habiles": 365,
-                                          "cortes_volumen_acumulado": [0.5, 0.8],
-                                          "pares_por_estrato": evaluacion["matriz"]["pares_por_estrato"]},
-                             "entrada_datos": dict(zip(("fecha_maxima", "huella_fact_ventas"), self.version())),
-                             "promocion": {k: evaluacion[k] for k in ("mejora_costo", "costo_ic", "mejora_wape", "wape_ic", "n_origenes")},
-                             "nota": "Candidato del reentrenamiento programado (INV-62); se integra por PR."})
-            for rama, p in paquetes.items():
-                metadata.setdefault("ramas", {})[rama] = {"archivo": f"nivel1_{rama}.joblib", "tipo_modelo": p["tipo"],
-                                                          "alpha_negocio": p["alpha_negocio"], "n_filas_entrenamiento": p["n_filas_entrenamiento"]}
-            (modelos / "nivel1_metadata.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False, default=str))
+            for horizonte, e in a_exportar:
+                self._escribir(modelos, horizonte, e)
             sumas = []
             for archivo in sorted(modelos.glob("nivel1_*")):
                 sumas.append(f"{hashlib.sha256(archivo.read_bytes()).hexdigest()}  {archivo.name}")
             (modelos / "SHA256SUMS").write_text("\n".join(sumas) + "\n")
             _git(destino, "add", "models")
+            detalle = "; ".join(f"{h} días: costo {e['mejora_costo']:+.1%} frente al vigente en {e['n_origenes']} orígenes"
+                                for h, e in a_exportar)
             _git(destino, "-c", "user.name=ddelgadillod", "-c", "user.email=diegodelgadilloduran@gmail.com", "commit", "-q", "-m",
                  ("test(models): PRUEBA DE EXPORTACIÓN, no es un candidato: " if evaluacion.get("forzado") else "feat(models): ")
-                 + f"candidato del reentrenamiento programado con datos hasta {evaluacion['matriz']['corte']}; costo "
-                 f"{evaluacion['mejora_costo']:+.1%} frente al vigente en {evaluacion['n_origenes']} orígenes walk-forward (INV-62)")
+                 + f"candidato del reentrenamiento programado con datos hasta {evaluacion['matriz']['corte']}; {detalle} "
+                 "walk-forward (INV-62)")
             self.paquetes_dir = modelos
             shutil.copytree(modelos, self.cache / "candidato", dirs_exist_ok=True)
         finally:
@@ -300,6 +347,11 @@ class Operaciones:
                                     "E2": float(e["E2"]), "E3": float(e["E3"]), "n_origenes": e["n_origenes"], "n_filas": e["n_filas"]})
                 for c in e["coberturas"]:
                     mlflow.log_metric(f"cobertura_{c['estrato'] or 'rama'}", float(c["cobertura"]))
+                # INV-80: la regla de cada horizonte con paquete, con su prefijo (h7_, h30_)
+                for h, eh in e.get("horizontes", {}).items():
+                    mlflow.log_metrics({f"h{h}_mejora_costo": eh["mejora_costo"], f"h{h}_costo_ic_bajo": eh["costo_ic"][0],
+                                        f"h{h}_mejora_wape": eh["mejora_wape"], f"h{h}_E1": float(eh["E1"]),
+                                        f"h{h}_E2": float(eh["E2"]), f"h{h}_E3": float(eh["E3"]), f"h{h}_cumple": float(eh["cumple"])})
                 ruta = self.cache / "evaluacion.json"
                 ruta.write_text(json.dumps(hold.a_json(e), ensure_ascii=False, indent=2))
                 mlflow.log_artifact(str(ruta))
@@ -334,6 +386,9 @@ def main():
         e = salida["evaluacion"]
         resumen["regla"] = (f"costo {e['mejora_costo']:+.2%} [{e['costo_ic'][0]:+.2%}; {e['costo_ic'][1]:+.2%}], "
                             f"WAPE {e['mejora_wape']:+.2%}, criterios {e['E1']}/{e['E2']}/{e['E3']}")
+        for h, eh in e.get("horizontes", {}).items():
+            resumen[f"regla_{h}_dias"] = (f"{'pasa' if eh['cumple'] else 'no pasa'}: costo {eh['mejora_costo']:+.2%}, "
+                                          f"WAPE {eh['mejora_wape']:+.2%}")
     print(f"corrida terminada en {time.time() - t0:.0f} s: {resumen}")
     return 0
 

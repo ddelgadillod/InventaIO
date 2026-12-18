@@ -113,3 +113,31 @@ def test_columnas_de_la_referencia_miden_las_ventanas_de_15():
     assert np.isclose(out["factor_w2"].iloc[0], factor_calendario(cal, dias[14], p15))
     assert np.allclose(out["venta_aa_15"], [15.0, 30.0]) and np.allclose(out["venta_aa_w2"], [15.0, 30.0])
     assert "factor_w2" not in hz.columnas_referencia(f, contexto, 7).columns
+
+
+# ── El reentrenamiento programado de los tres horizontes ──
+class Args:
+    dw = repo = Path("/tmp")
+    exportar_sin_regla = False
+    base = "origin/develop"
+
+
+def test_el_reentrenamiento_junta_los_horizontes_y_exporta_solo_los_que_pasan(monkeypatch, tmp_path):
+    monkeypatch.setenv("REENTRENAMIENTO_CACHE", str(tmp_path))
+    ops = receta.Operaciones(Args())
+    monkeypatch.setattr(ops, "horizontes_extra", lambda: [7, 30])
+    monkeypatch.setattr(ops, "_evaluar_horizonte", lambda h: {"cumple": h == 7, "mejora_costo": 0.01 * h})
+    e = ops.evaluar()
+    assert e["cumple"] and not e["cumple_15"] and e["mejora_costo"] == 0.15 and set(e["horizontes"]) == {7, 30}
+    assert [h for h, _ in receta.horizontes_a_exportar(e)] == [7]
+    assert [h for h, _ in receta.horizontes_a_exportar({"cumple": True})] == [15]
+
+
+def test_sin_paquetes_extra_solo_se_reentrena_el_de_15(tmp_path, monkeypatch):
+    monkeypatch.setenv("REENTRENAMIENTO_CACHE", str(tmp_path))
+    (tmp_path / "models").mkdir()
+    args = Args()
+    args.repo = tmp_path
+    assert receta.Operaciones(args).horizontes_extra() == []
+    (tmp_path / "models" / "nivel1_h30_intermitente.joblib").write_bytes(b"")
+    assert receta.Operaciones(args).horizontes_extra() == [30]
