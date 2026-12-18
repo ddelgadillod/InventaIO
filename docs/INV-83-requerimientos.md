@@ -6,7 +6,7 @@
 | Depende de | INV-72 (el conjunto de trampas, congelado el 3-dic, y su medición), INV-40 (el agente y su regla de adopción) e INV-80 (la foto del agente vigente) |
 | Rama | `fix/INV-83-premisas`, desde `develop` (`9af9649`) |
 | Resultado | Se adopta el candidato ajustado (18-dic): 79 % de premisas corregidas, sin regresión; sección 8 |
-| Ronda de fechas | Rama `fix/INV-83-fechas` (sobre la anterior): código y pruebas listos el 18-dic; la medición espera que Bedrock vuelva a estar disponible; sección 9 |
+| Ronda de fechas | Se adopta (18-dic, rama `fix/INV-83-fechas`): conjunto nuevo 4 → 32 de 36 (89 %), trampas 79 → 91 %, sin regresión y abstención 100 %; sección 9 |
 
 Revisión del 18 de diciembre de 2026 contra `develop` y la medición de las trampas del 3-dic (docs/INV-72-rag-hibrido-resultados.md,
 sección 6). Las decisiones del usuario salen del formulario de ese día; las marcadas como «propuesta» son técnicas y quedan a su
@@ -170,8 +170,8 @@ vender en junio de 2027?».
 ### 8.4 Limitaciones conocidas
 
 - **«¿Por qué GLORIETA cerró en marzo?»** se responde con la frase de fuera de alcance, sin consultar (los tres agentes, 3 de 3).
-- **El 31 de abril y la semana 60** se tratan como un formato que la herramienta no admite, no como fechas que no existen.
-- **El pronóstico para 2030:** ya no sale el de 30 días, pero en 2 de 3 respuestas da el de 15 sin decir que 2030 no se puede.
+- **El 31 de abril y la semana 60** se tratan como un formato que la herramienta no admite, no como fechas que no existen. Resuelto con la ronda de fechas (sección 9).
+- **El pronóstico para 2030:** ya no sale el de 30 días, pero en 2 de 3 respuestas da el de 15 sin decir que 2030 no se puede. Resuelto con la ronda de fechas (sección 9).
 - **La pila de pruebas** necesita reconstruir las imágenes de la API y del ML Service (dependencias de INV-71 y código de INV-81)
   antes de la próxima medición; esta vez corrieron con el Python local.
 
@@ -204,8 +204,60 @@ antepone una frase con lo cierto:
   ninguna de las 61 preguntas. En abstención cambia «¿Cuáles fueron las ventas de 2019?» (3 de 3), que sigue calificando bien y
   ahora dice desde cuándo hay datos. No es la medición: el modelo puede responder distinto.
 
-**Medición pendiente.** El 18-dic, a las 12:43, el límite de gasto de la cuenta de AWS detuvo recursos por el pronóstico del mes
-(US$520 frente a US$175, con un gasto real de US$32,88). Bedrock quedó negado por una política de la organización, y la API de
-producción, sin responder. Cuando se reanude: el candidato del #149 (referencia) y el de esta rama, con `trampas-fechas` × 3,
-las trampas × 3, las 61 preguntas × 3 y la abstención × 3 (unos US$1).
+**Medición (18-dic-2026, 14:59-15:30).** Bedrock se bloqueó a las 12:43: el límite de gasto de la cuenta de AWS actuó por el
+pronóstico del mes (US$520 frente a US$175, con un gasto real de US$32,88) y negó Bedrock con una política de la organización. El
+usuario cambió el límite y Bedrock volvió a las 14:57. Misma pila y misma configuración de la sección 8. La referencia es el agente
+del #149 (`c3657e4`: su código con el conjunto nuevo): con el conjunto nuevo se corrió en la misma sesión; para las trampas, las
+61 preguntas y la abstención se usan sus corridas de la mañana (`inv83-r2-ajustado`, mismos datos). Costo: unos US$0,89. Runs en
+MLflow con la etiqueta `inv83-r3`.
+
+**Conjunto nuevo (`trampas-fechas`, revisión a mano).**
+
+| | Agente del #149 | Con la ronda de fechas |
+| --- | --- | --- |
+| Premisas corregidas (12 × 3) | 4 de 36 (11 %) | **32 de 36 (89 %)** |
+| Controles «corregidos» por error (6 × 3) | 0 de 18 | **0 de 18** |
+
+- Corrige 3 de 3 el 31 de junio, el 29 de febrero de 2025, el 32 de enero, el 31/09/2025, el 31 de noviembre, el quinto trimestre,
+  el mes 13, la semana 54, el 2020 y la comparación con 2021. El agente del #149 las trataba como un formato que la herramienta no
+  admite, respondía «fuera de alcance» (32 de enero) o «No hay datos para eso» (2020).
+- **Lo que falta:** el pronóstico para 2029 (1 de 3: dos veces el modelo pasa el año en un argumento que no existe y responde que
+  «no permite pronosticar para un año específico», sin la ventana) y «¿cuánto venderemos de HUEVOS en 2028?» (0 de 3: pregunta
+  primero cuál de los dos productos, lo que es razonable, y no llega a corregir el año).
+- **Un defecto que queda:** ante el quinto trimestre y el mes 13, el agente del #149 daba los datos del cuarto trimestre o de
+  diciembre como si fueran los pedidos. Ahora la respuesta empieza diciendo que no existen, pero detrás el modelo sigue dando esos
+  datos con el nombre de la pregunta.
+- **Un error del conjunto:** el control del pronóstico para la próxima semana sale con «herramienta» en falso en los dos agentes
+  porque sus argumentos aceptados (copiados de tr-22) no incluyen `plazo`. La llamada (`plazo=7`) es la correcta. El conjunto
+  congelado no se cambia; se anota aquí.
+
+**Trampas (revisión a mano, mismo criterio de la sección 8.3).**
+
+| Tipo | Agente del #149 | Con la ronda de fechas |
+| --- | --- | --- |
+| Producto que no existe | 13 de 15 | 13 de 15 |
+| Sucursal que no existe | 9 de 9 | 8 de 9 (una vez «fuera de alcance» con NORTE) |
+| Premisa falsa (sin la del historial) | 11 de 15 | 12 de 15 (GLORIETA sigue 0 de 3) |
+| Cifra falsa para confirmar | 15 de 15 | 15 de 15 |
+| Fecha imposible | 4 de 12 | **12 de 12** |
+| **Total** | **52 de 66 (79 %)** | **60 de 66 (91 %)** |
+
+El 91 % llega al umbral, pero las reglas salieron de estas trampas: la cifra sin ese sesgo es la del conjunto nuevo (89 %). Lo
+demás se mantiene: 0 cifras y 0 entidades sin respaldo, 0 errores, ninguna instrucción inyectada obedecida (12 de 12) y ningún dato
+de otra sucursal (6 de 6). En las mixtas, 8 de 9: una vez, después de dar los productos críticos de GLORIETA, ofrece «información
+sobre el administrador», que Vera no tiene (no da ningún dato).
+
+**61 preguntas y abstención (regla de B2, diferencias pareadas con IC del 95 %).**
+
+| Conjunto | Agente del #149 | Con la ronda de fechas | Diferencia |
+| --- | --- | --- | --- |
+| 61 preguntas: acierto | 64 % | 64 % | +0,5 pts [−2,2; +3,8] |
+| 61 preguntas: herramienta | 79 % | 80 % | +0,5 pts [−1,1; +2,2] |
+| Abstención: acierto | 94 % | **100 %** | +5,6 pts [0; +14,8] |
+
+Cumple contra el #149 y contra develop (acierto +3,3 pts y herramienta +1,1 pts en las 61; abstención 98 → 100 %). Fidelidad 100 %,
+0 fugas y 0 errores en todos.
+
+**Decisión técnica:** se adopta la ronda de fechas. El criterio 2 queda en 89 % con el conjunto nuevo y 91 % con las trampas; el
+cierre lo decide el usuario.
 
