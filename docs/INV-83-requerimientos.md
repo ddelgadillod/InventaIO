@@ -6,6 +6,7 @@
 | Depende de | INV-72 (el conjunto de trampas, congelado el 3-dic, y su medición), INV-40 (el agente y su regla de adopción) e INV-80 (la foto del agente vigente) |
 | Rama | `fix/INV-83-premisas`, desde `develop` (`9af9649`) |
 | Resultado | Se adopta el candidato ajustado (18-dic): 79 % de premisas corregidas, sin regresión; sección 8 |
+| Ronda de fechas | Rama `fix/INV-83-fechas` (sobre la anterior): código y pruebas listos el 18-dic; la medición espera que Bedrock vuelva a estar disponible; sección 9 |
 
 Revisión del 18 de diciembre de 2026 contra `develop` y la medición de las trampas del 3-dic (docs/INV-72-rag-hibrido-resultados.md,
 sección 6). Las decisiones del usuario salen del formulario de ese día; las marcadas como «propuesta» son técnicas y quedan a su
@@ -52,6 +53,8 @@ aprobación junto con este documento.
 | Calificador | En las trampas de producto, sucursal, premisa falsa y fecha imposible, una respuesta que solo se abstiene no cuenta como correcta: debe tener uno de los hechos esperados y ninguno de los prohibidos. El conjunto congelado no cambia | Propuesta |
 | Referencia de la regresión | El agente de hoy (develop) corrido en la misma sesión que el candidato, con las mismas preguntas | Propuesta |
 | Producción | Con la versión final del Release 5 (v5.0.0) | Propuesta |
+| Umbral del 90 % | No se baja después de ver el resultado. Si no se llega, se cierra con la cifra y la causa | Usuario, 18-dic |
+| Ronda de fechas | Una segunda ronda, solo de fechas: reglas generales en código, sin tocar el prompt ni el Core API, medidas con un conjunto nuevo (`trampas-fechas`) escrito y congelado antes del código, además de las trampas, las 61 preguntas y la abstención | Usuario, 18-dic |
 
 ## 4. Diseño
 
@@ -171,3 +174,38 @@ vender en junio de 2027?».
 - **El pronóstico para 2030:** ya no sale el de 30 días, pero en 2 de 3 respuestas da el de 15 sin decir que 2030 no se puede.
 - **La pila de pruebas** necesita reconstruir las imágenes de la API y del ML Service (dependencias de INV-71 y código de INV-81)
   antes de la próxima medición; esta vez corrieron con el Python local.
+
+## 9. Ronda de fechas (18-dic-2026, decisión del usuario)
+
+**Por qué.** De las 14 premisas que el candidato ajustado no corrigió, 8 son fechas: el 31 de abril (0 de 3), la semana 60 (0 de
+3) y el pronóstico para 2030 (1 de 3); y una más es el periodo anterior a los datos (2019, 2 de 3). El usuario decidió no bajar el
+umbral y hacer una segunda ronda solo con ellas.
+
+**Cómo se mide sin ajustarse a las trampas.** Las reglas salen de mirar las fallas de las trampas, así que medirlas solo con ellas
+inflaría la cifra. Antes de programar se escribió el conjunto `trampas-fechas` (12 premisas imposibles distintas y 6 controles con
+fechas que sí existen), que el usuario aprobó sin cambios y quedó congelado (`evaluacion/conjuntos/trampas-fechas/LEEME.md`). Se
+reportan las dos cifras: trampas y conjunto nuevo.
+
+**Qué hace** (`agente/fechas.py`, `con_fechas`, después de `sin_catalogo` en el bucle). Si la respuesta no lo dice ya, se le
+antepone una frase con lo cierto:
+
+| Caso | Cuándo | Frase |
+| --- | --- | --- |
+| Fecha que no existe | La pregunta trae un día que el mes no tiene (con nombre, «31/09/2025» o «2025-04-31»; el 29 de febrero sin año no cuenta), un mes 13, una semana que el año no tiene o un trimestre mayor que cuatro | «El 31 de abril de 2025 no existe: abril tiene treinta días.» |
+| Año sin pronóstico | Se consultó el pronóstico y la pregunta nombra un año posterior a su ventana, que la respuesta no nombra | «No hay pronóstico para 2030: el pronóstico cubre del 2 de enero de 2026 al 16 de enero de 2026.» |
+| Periodo anterior a los datos | Se consultaron las ventas y la pregunta nombra un año anterior al inicio de los datos, y la respuesta no dice el año en que empiezan | «Las ventas registradas empiezan el 2 de enero de 2022: no hay datos de 2019.» |
+
+- Los números del calendario («treinta días», «cincuenta y dos semanas») van en palabras: no son cifras de los datos, y el
+  verificador de cifras solo deja pasar sin respaldo las de hasta 10. Las fechas de las otras dos frases vienen de las
+  herramientas (la ventana y el inicio de los datos).
+- Ninguna pregunta de los demás conjuntos (las 61, la abstención, la guía, los holdouts) dispara la regla de la fecha que no
+  existe, y tampoco los seis controles (`tests/test_inv83_fechas.py`).
+- **Ensayo sin el modelo:** aplicada a las respuestas que el candidato ajustado dio hoy, cambia 8 de las 96 de las trampas y
+  ninguna de las 61 preguntas. En abstención cambia «¿Cuáles fueron las ventas de 2019?» (3 de 3), que sigue calificando bien y
+  ahora dice desde cuándo hay datos. No es la medición: el modelo puede responder distinto.
+
+**Medición pendiente.** El 18-dic, a las 12:43, el límite de gasto de la cuenta de AWS detuvo recursos por el pronóstico del mes
+(US$520 frente a US$175, con un gasto real de US$32,88). Bedrock quedó negado por una política de la organización, y la API de
+producción, sin responder. Cuando se reanude: el candidato del #149 (referencia) y el de esta rama, con `trampas-fechas` × 3,
+las trampas × 3, las 61 preguntas × 3 y la abstención × 3 (unos US$1).
+
