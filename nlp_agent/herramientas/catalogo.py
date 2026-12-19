@@ -97,6 +97,20 @@ def _conteo(total: int, mostrando: int, que: str) -> str:
     return f"{texto_numero(total)} {que} en total; se muestran los primeros {mostrando}."
 
 
+PRODUCTO_INEXISTENTE = ("No hay productos con ese nombre en el catálogo: di que el producto no está en el catálogo, sin "
+                        "decir que no hay stock ni dar cifras, y pide otro nombre o el código.")
+
+
+def _sin_inventario(texto: str, p, perfil) -> str:
+    """INV-83: el producto está en el catálogo, pero la consulta no trajo filas; lo que se dice depende del filtro.
+    Sin sucursal, el Core API le da al administrador de una sucursal solo la suya."""
+    sucursal = p.sucursal or (None if perfil.es_global else perfil.sucursal)
+    donde = f"en {sucursal}" if sucursal else "en ninguna ubicación"
+    estado = f" con el estado {TEXTO_ESTADO[p.estado]}" if p.estado else ""
+    return (f"«{texto}» está en el catálogo, pero no tiene filas de inventario {donde}{estado}: dilo así, sin decir que "
+            "el producto no existe.")
+
+
 def _resuelto_o_candidatos(prod) -> Resultado | None:
     return Resultado(para_modelo=prod.para_modelo()) if isinstance(prod, Candidatos) else None
 
@@ -217,6 +231,13 @@ class ConsultarInventario(Herramienta):
                 items, total = items + nuevas, len(items) + len(nuevas)
                 if cortada:
                     extra["nota"] = "Conteo sobre las primeras filas de cada búsqueda: puede haber más."
+        if texto and total == 0 and not p.categoria:
+            # INV-83: «0 filas» de un producto que no existe llevaba a «no hay stock de caviar beluga en PRINCIPAL».
+            # Se busca en el catálogo, como en el pronóstico y la búsqueda de productos
+            producto = await ctx.producto(texto)
+            if isinstance(producto, Candidatos) and producto.estado == "no_encontrado":
+                return Resultado(para_modelo={**producto.para_modelo(), "indicacion": PRODUCTO_INEXISTENTE})
+            extra["nota_catalogo"] = _sin_inventario(texto, p, await ctx.perfil())
         filas = [{
             "producto": i["nombre_producto"], "sucursal": i["sucursal"],
             "stock": texto_cantidad(i["stock_disponible"], por_kilo(i["unidad"])),

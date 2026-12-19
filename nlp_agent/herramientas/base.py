@@ -143,17 +143,25 @@ def _tolerante(modelo: type[BaseModel], argumentos: dict) -> dict:
     return limpios
 
 
+# INV-83: con «Corrígelos o responde sin esta herramienta», ante «la sucursal NORTE» el modelo respondía sin la
+# herramienta con la frase de fuera de alcance, en vez de decir que NORTE no está entre las sucursales
+PREMISA_VALOR = ("Si la pregunta da por cierto un valor que no está entre los válidos, dilo y nombra los válidos: no "
+                 "respondas con la frase de fuera de alcance.")
+
+
 def _explicar(exc: ValidationError) -> str:
-    partes = []
+    partes, cerrado = [], False
     for e in exc.errors():
         campo = ".".join(str(x) for x in e["loc"]) or "argumentos"
         if e["type"] == "missing":
             partes.append(f"falta «{campo}»")
         elif e["type"] == "literal_error":
-            partes.append(f"«{campo}» no admite {e['input']!r}; válidos: {e['ctx']['expected']}")
+            cerrado = True
+            partes.append(f"«{campo}» no admite {e['input']!r}: no es uno de sus valores; válidos: {e['ctx']['expected']}")
         else:
             partes.append(f"«{campo}»: {e['msg']}")
-    return "Argumentos inválidos: " + "; ".join(partes) + ". Corrígelos o responde sin esta herramienta."
+    cierre = f"Corrígelos. {PREMISA_VALOR}" if cerrado else "Corrígelos o responde sin esta herramienta."
+    return "Argumentos inválidos: " + "; ".join(partes) + ". " + cierre
 
 
 class Herramienta:

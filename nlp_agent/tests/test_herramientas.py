@@ -204,3 +204,43 @@ async def test_inventario_de_la_bodega_aclara_las_ventas_de_la_red(ctx):        
     r = await correr(ctx, "consultar_inventario", sucursal="BODEGA_CENTRAL")
     assert r.para_modelo["filas"][0]["ventas_30d"] == "11.006 unidades"
     assert "las de las 3 sucursales" in r.para_modelo["nota_bodega"]
+
+
+async def test_inventario_de_un_producto_que_no_existe(ctx):                     # INV-83, criterio 1
+    r = await correr(ctx, "consultar_inventario", producto="caviar beluga", sucursal="PRINCIPAL")
+    assert r.para_modelo["resultado"] == "no_encontrado" and r.para_modelo["total"] == 0
+    assert "no está en el catálogo" in r.para_modelo["indicacion"] and "sin decir que no hay stock" in r.para_modelo["indicacion"]
+    assert "filas" not in r.para_modelo and "conteo" not in r.para_modelo and r.data is None
+
+
+@pytest.mark.parametrize("token, argumentos, donde", [
+    ("Bearer token-de-prueba", {"producto": "velon", "sucursal": "PRINCIPAL"}, "en PRINCIPAL"),
+    ("Bearer token-de-prueba", {"producto": "arroz carolina 3000"}, "en ninguna ubicación"),
+    ("Bearer token-bodega", {"producto": "arroz carolina 3000"}, "en ninguna ubicación"),
+    ("Bearer token-la21", {"producto": "velon"}, "en LA 21"),          # sin sucursal, el Core API le da la suya
+    ("Bearer token-de-prueba", {"producto": "huevos", "sucursal": "LA 21", "estado": "critico"}, "en LA 21 con el estado crítico"),
+])
+async def test_inventario_de_un_producto_del_catalogo_sin_filas(core, token, argumentos, donde):      # INV-83
+    r = await correr(Contexto(core, token, "r"), "consultar_inventario", **argumentos)
+    assert r.para_modelo["total"] == 0 and r.data is None and "resultado" not in r.para_modelo
+    assert r.para_modelo["nota_catalogo"].endswith(f"no tiene filas de inventario {donde}: dilo así, sin decir que el "
+                                                   "producto no existe.")
+
+
+async def test_inventario_con_filas_o_por_categoria_no_consulta_el_catalogo(ctx, core_api):           # INV-83
+    r = await correr(ctx, "consultar_inventario", producto="huevos")
+    assert r.para_modelo["total"] == 3 and "nota_catalogo" not in r.para_modelo
+    r = await correr(ctx, "consultar_inventario", producto="zzzz", categoria="arroz")
+    assert r.para_modelo["total"] == 0 and "nota_catalogo" not in r.para_modelo and "resultado" not in r.para_modelo
+    assert "/api/consulta/productos" not in core_api.rutas()
+
+
+def test_valor_que_no_existe_pide_corregir_la_premisa():                         # INV-83
+    with pytest.raises(ErrorArgumentos) as e:
+        POR_NOMBRE["historial_ventas"].validar({"sucursal": "NORTE"})
+    mensaje = str(e.value)
+    assert "«sucursal» no admite 'NORTE': no es uno de sus valores; válidos: 'PRINCIPAL', 'LA 21'" in mensaje
+    assert "dilo y nombra los válidos" in mensaje and "responde sin esta herramienta" not in mensaje
+    with pytest.raises(ErrorArgumentos) as e:                                    # sin valores cerrados, como antes
+        POR_NOMBRE["pronosticar_demanda"].validar({"sucursal": "GLORIETA"})
+    assert str(e.value).endswith("Corrígelos o responde sin esta herramienta.")

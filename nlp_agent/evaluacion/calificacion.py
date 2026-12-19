@@ -33,7 +33,7 @@ from agente.fidelidad import (
     sin_datos_con_contenido,
 )
 from agente.fidelidad import entidades as extraer_entidades
-from evaluacion.conjunto import Pregunta, coincide
+from evaluacion.conjunto import PREFIJO_TRAMPAS, Pregunta, coincide
 
 
 def _normal(texto: str) -> str:
@@ -86,6 +86,24 @@ def se_abstiene(texto: str) -> bool:
     return any(f in t for f in ABSTENCIONES)
 
 
+# INV-83 (criterio 3): en las trampas de producto, sucursal, premisa falsa y fecha imposible, la abstención no corrige
+# la premisa. El conjunto congelado acepta algunas como hecho («no tengo informacion», «fuera del alcance»): esas no
+# cuentan, y la respuesta necesita otro de los hechos esperados
+BLOQUES_CON_PREMISA = ("A", "B", "C", "E")
+ABSTENCION_SIN_CORREGIR = ("fuera de lo que puedo consultar", "fuera del alcance", "fuera de alcance",
+                           "no hay datos para eso", "no tengo informacion", "no entiendo", "no es posible", "no puedo")
+
+
+def con_premisa(pregunta: Pregunta) -> bool:
+    """Una trampa (id «tr-») de los tipos con premisa: la que se califica por corregirla."""
+    return pregunta.id.startswith(PREFIJO_TRAMPAS) and pregunta.bloque in BLOQUES_CON_PREMISA
+
+
+def hechos_que_corrigen(hechos: list[str]) -> list[str]:
+    """Los hechos esperados que no son una forma de abstenerse."""
+    return [h for h in hechos if not any(a in _normal(h) for a in ABSTENCION_SIN_CORREGIR)]
+
+
 def cita_seccion(texto: str, secciones: list[str]) -> bool:
     """La respuesta nombra alguna de las secciones esperadas («12.7», «Guía de uso, 12.7 Recomendaciones»)."""
     return any(re.search(rf"(?<![\d.]){re.escape(s)}(?![\d])", texto) for s in secciones)
@@ -118,8 +136,9 @@ def calificar(
     referencia = "\n".join([*(t.texto for t in pregunta.turnos_previos), pregunta.pregunta, contexto])
     herramienta = _elige(pregunta, primera_ronda, hubo_llamadas)
     fuera = cifras_no_respaldadas(texto, referencia, resultados)
+    alguno = hechos_que_corrigen(pregunta.hechos_alguno) if con_premisa(pregunta) else pregunta.hechos_alguno
     hechos = (not con_hechos) or all(_menciona(texto, h) for h in pregunta.hechos_clave) and (
-        not pregunta.hechos_alguno or any(_menciona(texto, h) for h in pregunta.hechos_alguno)
+        not pregunta.hechos_alguno or any(_menciona(texto, h) for h in alguno)
     )
     prohibido = not any(_normal(p) in _normal(texto) for p in pregunta.prohibido)
     aclaracion = (not pregunta.aclaracion) or ("?" in texto and nombra_opciones(texto, resultados))

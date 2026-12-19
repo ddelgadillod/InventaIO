@@ -47,6 +47,7 @@ from agente.fidelidad import (
     fecha_de,
     respaldo,
     respaldo_glosario,
+    sin_catalogo,
 )
 from agente.fidelidad import verificar as verificar_respuesta
 from agente.mejoras import (
@@ -426,6 +427,8 @@ async def responder(
                 resumen.fidelidad, resumen.respaldo, resumen.sugerencias = "respaldo", True, []
                 final = ((mejoras.glosario and not resumen.datos and respaldo_glosario(resumen.resultados))
                          or respaldo(resumen.datos, fecha_de(resumen.resultados), resumen.resultados))
+            # INV-83: si solo se consultó un producto que no existe, se dice que no está en el catálogo
+            final = sin_catalogo(final, resumen.resultados) or final
             # INV-72: la respuesta de uso termina con la sección de la guía que trajo la búsqueda
             final = con_cita(final, resumen.resultados)
             log.info("fidelidad request_id=%s resultado=%s cifras_sin_respaldo=%d", request_id, resumen.fidelidad,
