@@ -119,8 +119,16 @@ class Conjunto(BaseModel):
         return next(p for p in self.preguntas if p.id == id_)
 
 
+PREFIJO_TRAMPAS = "tr-"
+
+
 def para_modo_real(pregunta: Pregunta) -> Pregunta | None:
-    """La pregunta con los hechos de los datos reales, o None si no los tiene (el v0: T17)."""
+    """La pregunta con los hechos de los datos reales, o None si no los tiene (el v0: T17).
+
+    INV-83: las trampas se califican con sus frases también en modo real. No son cifras sintéticas: se escribieron y
+    comprobaron contra la pila de pruebas. Sin esto, sus hechos no se calificaban y el 3-dic dieron 96 de 96."""
+    if pregunta.id.startswith(PREFIJO_TRAMPAS):
+        return pregunta
     if not (pregunta.hechos_reales or pregunta.hechos_alguno_reales):
         return None
     return pregunta.model_copy(update={"hechos_clave": pregunta.hechos_reales,

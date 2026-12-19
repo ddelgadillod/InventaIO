@@ -7,7 +7,7 @@
 # (scripts/tareas/corrida.sh) lo compara con lo vendido cuando lleguen las ventas de su ventana.
 #
 # En la máquina de producción, como ec2-user (la instala despliegue/preparar_k3s.sh con su temporizador, los lunes a las
-# 14:00 de Bogotá, dentro del horario de producción):
+# 13:10 de Bogotá, recién encendida producción, con el proceso del servicio fresco):
 #   bash scripts/guardar_predicciones.sh
 #
 # El lote lleva códigos y sucursales: no se imprime y el archivo temporal se borra al salir. Sale con 0 si subió el lote

@@ -166,12 +166,21 @@ def _periodo_inventado(argumentos: dict, correcciones: list[str]) -> None:
     correcciones.append(f"anio={anio}{f', mes={mes}' if mes is not None else ''} → periodo={periodo}")
 
 
+# INV-83: «el pronóstico para el año 2030» llegaba con plazo=30 (INV-80). El plazo de 7 o 30 días queda solo si la
+# pregunta habla de una semana o de un mes (texto ya normalizado, sin tildes)
+PLAZO = {7: re.compile(r"\bsemana\b|\bsemanal|\b(7|siete|ocho) dias\b"),
+         30: re.compile(r"\bmes\b|\bmensual|\b(30|treinta) dias\b|\bsemanas\b")}
+
+
 def corregir_argumentos(herramienta: str, argumentos: dict, texto: str, filtros: bool = True,
                         agrupacion: bool = False, meses: bool = False, relleno: bool = False,
                         periodo: bool = False) -> tuple[dict, list[str]]:
     """P1 (`filtros`), P6 (`agrupacion`) y las correcciones C6 (`meses`), C7 (`relleno`) y C1 (`periodo`): los
     argumentos que se ejecutan y lo que se corrigió. `texto`: el de `texto_usuario`."""
     nuevos, correcciones = dict(argumentos), []
+    if herramienta == "pronosticar_demanda" and (plazo := nuevos.get("plazo")) in PLAZO and not PLAZO[plazo].search(texto):
+        del nuevos["plazo"]
+        correcciones.append(f"plazo={plazo} (la pregunta no pide una semana ni un mes)")
     if relleno:
         _sin_relleno(herramienta, nuevos, correcciones)
     if periodo and herramienta == "historial_ventas":

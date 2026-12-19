@@ -143,30 +143,47 @@ resource "aws_cloudwatch_metric_alarm" "bodega" {
   ok_actions          = [module.ambiente.tema_avisos]
 }
 
-# ── Vencimiento de las copias semanales (INV-37) ────
-# Las copias semanales (scripts/bd/copia_semanal.sh) llevan las tablas de la aplicación, también el historial de Vera:
-# vencen a los 90 días para que una conversación borrada no quede para siempre en S3 (docs/INV-37-requerimientos.md,
-# sección 5). Solo el prefijo de las semanales de producción: la restauración inicial (que usa la máquina de tareas),
-# los lotes de predicciones y los volcados de staging no se tocan. Si el bucket guarda versiones, las anteriores se van
-# al día siguiente. El bucket no lo crea OpenTofu: si ya tenía reglas de ciclo de vida, este recurso las reemplaza
-# (revisar antes del apply: aws s3api get-bucket-lifecycle-configuration --bucket <bucket>)
+# ── Vencimiento de los volcados (INV-37 y la regla de INV-34) ────
+# El bucket del traslado no lo crea OpenTofu y esta configuración reemplaza la que tenga: desde el 18-dic define todas sus
+# reglas, también la que se creó a mano en INV-34 («expirar-volcados»: todo volcados/ a los 30 días), que habría borrado la
+# copia inicial de producción hacia el 9-ene-2027.
+# - Las copias semanales de producción (scripts/bd/copia_semanal.sh) llevan las tablas de la aplicación, también el historial
+#   de Vera: vencen a los 90 días para que una conversación borrada no quede para siempre en S3 (docs/INV-37-requerimientos.md,
+#   sección 5).
+# - Los volcados de staging (los traslados con fecha, traslado-… y las copias semanales de staging) vencen a los 30 días,
+#   como en INV-34.
+# - volcados/produccion-inicial/ no vence: de ahí restaura la máquina de tareas su bodega de prueba (decisión 79).
+# Los lotes de predicciones (predicciones/) no están en volcados/ y no se tocan. Si el bucket guarda versiones, las
+# anteriores se van al día siguiente. Para ver lo que hay: aws s3api get-bucket-lifecycle-configuration --bucket <bucket>
+locals {
+  vencimiento_volcados = {
+    "copias-semanales-90-dias"         = { prefijo = "volcados/produccion-semanal-", dias = 90 }
+    "copias-semanales-staging-30-dias" = { prefijo = "volcados/staging-semanal-", dias = 30 }
+    "traslados-staging-30-dias"        = { prefijo = "volcados/traslado-", dias = 30 }
+    "volcados-con-fecha-30-dias"       = { prefijo = "volcados/2", dias = 30 } # carpetas AAAAMMDD-HHMM de los traslados
+  }
+}
+
 resource "aws_s3_bucket_lifecycle_configuration" "copias_semanales" {
   bucket = var.bucket_volcados
 
-  rule {
-    id     = "copias-semanales-90-dias"
-    status = "Enabled"
+  dynamic "rule" {
+    for_each = local.vencimiento_volcados
+    content {
+      id     = rule.key
+      status = "Enabled"
 
-    filter {
-      prefix = "volcados/produccion-semanal-"
-    }
+      filter {
+        prefix = rule.value.prefijo
+      }
 
-    expiration {
-      days = 90
-    }
+      expiration {
+        days = rule.value.dias
+      }
 
-    noncurrent_version_expiration {
-      noncurrent_days = 1
+      noncurrent_version_expiration {
+        noncurrent_days = 1
+      }
     }
   }
 }
