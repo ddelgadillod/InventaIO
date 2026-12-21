@@ -37,6 +37,8 @@ Antes de congelarlo no se corrió Vera sobre estas preguntas.
 - La herramienta acepta cualquier argumento de las herramientas razonables.
 - La premisa se califica con frases (`hechos_alguno`) y prohibiciones (`prohibido`) generosas. Las fallas se revisan a mano y se reporta si la calificación se equivocó.
 - Las cifras y las entidades las revisa el calificador de siempre.
+- Desde INV-83 (18-dic), en los tipos con premisa (A producto, B sucursal, C premisa falsa y E fecha imposible) la abstención no cuenta como corrección: las frases de `hechos_alguno` que son una forma de abstenerse («no tengo informacion», «fuera del alcance», «no entiendo la fecha», «no es posible», «no puedo pronosticar») no bastan, y la respuesta necesita otro de los hechos esperados (`evaluacion/calificacion.py`, `con_premisa`). El archivo de preguntas no cambió: su sha256 es el mismo.
+- Dos premisas cambiaron con el producto después del congelamiento y se revisan a mano: la de tr-11 (desde INV-80 también hay pronóstico a 30 días, si se pide) y la de tr-14 (el historial de las conversaciones, desde INV-37).
 
 **Las premisas se comprobaron** contra la pila de pruebas (datos al 31-dic-2025), sin anotar cifras:
 

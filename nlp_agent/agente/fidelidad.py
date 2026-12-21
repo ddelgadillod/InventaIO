@@ -259,7 +259,7 @@ def escrita(fecha: str) -> str:
 
 def pronostico_con_desfase(resultados: list[Any]) -> dict | None:
     """INV-81: el primer pronóstico que parte de una fecha posterior a las ventas cargadas (`fecha_operacion` del
-    servicio de INV-62 después de `fecha_dato`), con su ventana; None si no hay."""
+    servicio de INV-62 después de `fecha_dato`), con su ventana y su horizonte (INV-80: 7, 15 o 30); None si no hay."""
     for r in resultados:
         if not isinstance(r, dict):
             continue
@@ -267,7 +267,8 @@ def pronostico_con_desfase(resultados: list[Any]) -> dict | None:
         if (operacion and dato and isinstance(ventana, dict) and ventana.get("desde") and ventana.get("hasta")
                 and str(operacion)[:10] > str(dato)[:10]):
             return {"desde": str(operacion)[:10], "ventana_desde": str(ventana["desde"])[:10],
-                    "ventana_hasta": str(ventana["hasta"])[:10], "datos": str(dato)[:10]}
+                    "ventana_hasta": str(ventana["hasta"])[:10], "datos": str(dato)[:10],
+                    "horizonte": int(r.get("horizonte_dias") or HORIZONTE_PRONOSTICO)}
     return None
 
 
@@ -493,7 +494,7 @@ class Verificacion:
         if self.pronostico:
             p = self.pronostico
             d = date.fromisoformat(p["desde"])
-            return (f"Pronóstico de los {HORIZONTE_PRONOSTICO} días hábiles desde el {d.day} de {MESES[d.month - 1]} "
+            return (f"Pronóstico de los {p.get('horizonte', HORIZONTE_PRONOSTICO)} días hábiles desde el {d.day} de {MESES[d.month - 1]} "
                     f"({periodo_escrito(p['ventana_desde'], p['ventana_hasta'])}). "
                     f"Ventas cargadas hasta el {escrita(p['datos'])}.")
         return f"Datos al {escrita(self.fecha)}." if self.fecha else ""
@@ -558,6 +559,25 @@ def respaldo_glosario(resultados: list[Any]) -> str | None:
             return f"{INICIO_GLOSARIO}\n\n**{f['titulo']}.** {texto}\n\nFuente: {f['fuente']}."
     return None
 SIN_DATOS = "No hay datos para esa pregunta en el sistema."
+# INV-83: lo que ya dice que el producto no existe; sin esto, la respuesta se cambia por la del catálogo
+YA_LO_DICE = ("catalogo", "no existe", "no hay productos", "no hay ningun producto", "ningun producto", "no encontr",
+              "no se encontr", "no aparece", "no figura", "no esta en el sistema", "no esta registrado")
+CODIGO_BUSCADO = re.compile(r"[A-Za-z]?\d{3,6}")       # como CODIGO del catálogo: P626, 00196
+
+
+def sin_catalogo(texto: str, resultados: list[Any]) -> str | None:
+    """INV-83: si todo lo consultado fue un producto que no existe y la respuesta no lo dice («No hay datos para eso
+    en el sistema», «No hay stock de…»), la respuesta que va es que no está en el catálogo. None si no aplica."""
+    consultados = [r for r in resultados if isinstance(r, dict)]
+    if not consultados or any(r.get("resultado") != "no_encontrado" for r in consultados):
+        return None
+    if any(f in _normal(texto) for f in YA_LO_DICE):
+        return None
+    busquedas = [b for b in dict.fromkeys(str(r.get("busqueda") or "").strip() for r in consultados) if b]
+    if not busquedas:
+        return "Ese producto no está en el catálogo. ¿Tienes otro nombre o el código?"
+    que = "el código" if all(CODIGO_BUSCADO.fullmatch(b) for b in busquedas) else "el nombre"
+    return f"No hay productos con {que} {' ni '.join(f'«{b}»' for b in busquedas)} en el catálogo. ¿Tienes otro nombre o el código?"
 MAX_TABLAS_RESPALDO, MAX_FILAS_RESPALDO, MAX_CONCLUSIONES_RESPALDO = 3, 5, 8
 
 

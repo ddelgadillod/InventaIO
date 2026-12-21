@@ -170,8 +170,9 @@ def ajustar(tipo, X, y, alpha, hparams):
     return m.fit(X, y)
 
 
-def base_de(d):
-    return d["nivel_medio_60d"].to_numpy() * ex.HORIZONTE + 1.0
+def base_de(d, horizonte=ex.HORIZONTE):
+    """La base del modelo relativo: nivel × horizonte + 1 (INV-80: el horizonte del modelo, 15 por defecto)."""
+    return d["nivel_medio_60d"].to_numpy() * horizonte + 1.0
 
 
 def por_estrato(valores, estratos, calcular, minimo=ex.MINIMO_FILAS_ESTRATO):
@@ -184,7 +185,7 @@ def por_estrato(valores, estratos, calcular, minimo=ex.MINIMO_FILAS_ESTRATO):
     return offs, global_, n
 
 
-def entrenar(cid, spec, tr, hparams):
+def entrenar(cid, spec, tr, hparams, horizonte=ex.HORIZONTE):
     tipo, feats = spec
     estr = tr["estrato"].fillna("cola").to_numpy()
     if tipo == "tsb":
@@ -192,7 +193,7 @@ def entrenar(cid, spec, tr, hparams):
         razon = tr["y"].to_numpy() / (q50 + 1.0)
         offs, global_, n = por_estrato(razon, estr, lambda v: float(np.quantile(v, ex.ALPHA)))
         return dict(id=cid, tipo=tipo, razon=offs, razon_global=global_, n_calib=n)
-    base = base_de(tr)
+    base = base_de(tr, horizonte)
     y_rel = tr["y"].to_numpy() / base
     m50 = ajustar(tipo, tr[feats], y_rel, 0.5, hparams)
     mneg = ajustar(tipo, tr[feats], y_rel, ex.ALPHA, hparams)
@@ -205,7 +206,7 @@ def entrenar(cid, spec, tr, hparams):
     residual = y_rel[en_cal] - mfit.predict(tr.loc[en_cal, feats])
     offs, global_, n = por_estrato(residual, estr[en_cal], lambda v: offset_conformal(v, ex.ALPHA))
     return dict(id=cid, tipo=tipo, feats=feats, m50=m50, mneg=mneg, offsets=offs, offset_global=global_, n_calib=n,
-                corte_calib=str(pd.Timestamp(corte).date()))
+                corte_calib=str(pd.Timestamp(corte).date()), horizonte=horizonte)
 
 
 def predecir(modelo, te):
@@ -214,7 +215,7 @@ def predecir(modelo, te):
         q50 = np.clip(np.nan_to_num(te["tsb_15"].to_numpy()), 0, None)
         razon = estr.map(modelo["razon"]).fillna(modelo["razon_global"]).to_numpy()
         return q50, razon * (q50 + 1.0)
-    base = base_de(te)
+    base = base_de(te, modelo.get("horizonte", ex.HORIZONTE))
     off = estr.map(modelo["offsets"]).fillna(modelo["offset_global"]).to_numpy()
     p50 = base * modelo["m50"].predict(te[modelo["feats"]])
     pneg = base * (modelo["mneg"].predict(te[modelo["feats"]]) + off)

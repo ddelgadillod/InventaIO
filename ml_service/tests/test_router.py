@@ -67,7 +67,8 @@ def test_fecha_corte_posterior_al_ultimo_dato_da_422(app_client):
 
 
 def test_predict_horizonte_invalido_da_422(app_client):
-    r = app_client.post("/api/predict", json={"producto_id": "P1", "sucursal_id": "PRINCIPAL", "horizonte": 30})
+    # INV-80: 7, 15 y 30 tienen modelo; otro horizonte no
+    r = app_client.post("/api/predict", json={"producto_id": "P1", "sucursal_id": "PRINCIPAL", "horizonte": 20})
     assert r.status_code == 422
 
 

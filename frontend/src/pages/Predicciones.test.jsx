@@ -112,7 +112,7 @@ describe('Predicciones (INV-26)', () => {
     const select = screen.getByRole('combobox', { name: 'Sucursal' })
     await waitFor(() => expect(within(select).getAllByRole('option').map(o => o.textContent))
       .toEqual(['Elegir sucursal', 'PRINCIPAL', 'LA 21', 'GLORIETA']))
-    expect(screen.getByText('Demanda prevista a 15 días hábiles')).toBeInTheDocument()
+    expect(screen.getByText('Demanda prevista a una semana, 15 días o un mes')).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: /horizonte/i })).not.toBeInTheDocument()
 
     await elegirProducto('HUEVOS', 'HUEVOS *UND')
@@ -191,6 +191,47 @@ describe('Predicciones (INV-26)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Volver a hoy' }))
     await waitFor(() => expect(api.llamadas.filter(l => l.ruta === '/api/ml/predict').at(-1).body)
       .not.toHaveProperty('fecha_inicio'))
+  })
+
+  it('plazo de una semana: pide el horizonte de 7 y lo dice en las tarjetas y en el gráfico (INV-80)', async () => {
+    const semana = { ...PARES['91-1'].prediccion, horizonte_dias: 7, prediccion_q50: 1580.4,
+      intervalo_confianza: { limite_inferior: 0, limite_superior: 2210.9, alpha_negocio: 0.893 } }
+    const api = simularApi(rutas({
+      'POST /api/ml/predict': ({ body }) => ({ body: body.horizonte === 7 ? semana : PARES['91-1'].prediccion }),
+    }))
+    renderConUsuario(<Predicciones />)
+    await elegirProducto('HUEVOS', 'HUEVOS *UND')
+    await elegirSucursal(1)
+    await screen.findByText('3.366 unidades')
+    const plazo = screen.getByRole('radiogroup', { name: 'Plazo' })
+    expect(within(plazo).getByRole('radio', { name: '15 días' })).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(within(plazo).getByRole('radio', { name: '1 semana' }))
+    await waitFor(() => expect(api.llamadas.filter(l => l.ruta === '/api/ml/predict').at(-1).body).toMatchObject({ horizonte: 7 }))
+    expect(await screen.findByText('1.580 unidades')).toBeInTheDocument()
+    expect(screen.getByText('2.211 unidades')).toBeInTheDocument()
+    expect(screen.getByText('Mediana (q50) en 7 días hábiles')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Pronóstico a 7 días hábiles/ })).toBeInTheDocument()
+    expect(screen.getByText(/El pronóstico de 7 días hábiles está en las tarjetas: no se compara con ventanas de 15\./))
+      .toBeInTheDocument()
+  })
+
+  it('un rango de 7 días hábiles trae la cantidad de reposición y no el rango aproximado (INV-80)', async () => {
+    const semana = { ...PARES['91-1'].prediccion, horizonte_dias: 7, prediccion_q50: 1580.4, fecha_datos: '2025-06-01',
+      fecha_operacion: '2025-06-01', ventana_desde: '2025-06-02', ventana_hasta: '2025-06-08', dias_habiles_sin_datos: 0,
+      intervalo_confianza: { limite_inferior: 0, limite_superior: 2210.9, alpha_negocio: 0.893 }, rango: null }
+    simularApi(rutas({ 'POST /api/ml/predict': ({ body }) => ({ body: body.fecha_fin ? semana : PARES['91-1'].prediccion }) }))
+    renderConUsuario(<Predicciones />)
+    await elegirProducto('HUEVOS', 'HUEVOS *UND')
+    await elegirSucursal(1)
+    await screen.findByText('3.366 unidades')
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2025-06-02' } })
+    fireEvent.change(screen.getByLabelText('Hasta (opcional)'), { target: { value: '2025-06-08' } })
+    expect(await screen.findByText('2.211 unidades')).toBeInTheDocument()
+    expect(screen.queryByText(/mediana aproximada/)).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Pronóstico a 7 días hábiles · del 2 jun 2025 al 8 jun 2025/ })).toBeInTheDocument()
+    for (const opcion of within(screen.getByRole('radiogroup', { name: 'Plazo' })).getAllByRole('radio')) {
+      expect(opcion).toBeDisabled()
+    }
   })
 
   it('más de 90 días hábiles sin datos: avisa que el pronóstico está fuera de lo medido (INV-62)', async () => {

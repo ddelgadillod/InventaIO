@@ -36,6 +36,12 @@ const TONOS = {
   gris: 'bg-slate-50 text-slate-600 border-slate-200',
 }
 const TONO_RIESGO = { urgente: 'rojo', alta: 'ambar', normal: 'verde', inconsistencia: 'violeta', sin_demanda: 'gris' }
+// INV-80: el plazo del pronóstico; el negocio vende los siete días, así que 7 días hábiles son una semana y 30 un mes
+const PLAZOS = [
+  { dias: 7, etiqueta: '1 semana', detalle: '7 días hábiles' },
+  { dias: HORIZONTE_DIAS_HABILES, etiqueta: '15 días', detalle: '15 días hábiles' },
+  { dias: 30, etiqueta: '1 mes', detalle: '30 días hábiles' },
+]
 const TONO_ESTADO = { critico: 'rojo', bajo: 'ambar', ok: 'verde', inconsistencia: 'violeta' }
 
 export default function Predicciones() {
@@ -45,25 +51,28 @@ export default function Predicciones() {
   // INV-79: fechas elegidas; vacías, los 15 días hábiles desde hoy
   const [desde, setDesde] = useState('')
   const [hasta, setHasta] = useState('')
+  const [plazo, setPlazo] = useState(HORIZONTE_DIAS_HABILES)
 
   const listo = producto !== null && sucursalId !== null
   const idProducto = producto?.id_producto
   const deps = [idProducto, sucursalId]
   const prediccion = useConsulta(
-    op => predecir({ idProducto, idSucursal: sucursalId, fechaInicio: desde, fechaFin: hasta }, op),
-    [...deps, desde, hasta], { activo: listo })
+    op => predecir({ idProducto, idSucursal: sucursalId, fechaInicio: desde, fechaFin: hasta, horizonte: plazo }, op),
+    [...deps, desde, hasta, plazo], { activo: listo })
   const ventas = useConsulta(
     op => getVentasProducto(idProducto, { sucursalId, ventanas: VENTANAS }, op), deps, { activo: listo })
   const inventario = useConsulta(op => getInventarioDetalle(idProducto, sucursalId, op), deps, { activo: listo })
   // La unidad del producto elegido: predict no la trae (C1)
   const unidad = producto?.unidad
+  // El horizonte de la respuesta: el plazo elegido o, con un rango de 7, 15 o 30 días hábiles, ese largo (INV-80)
+  const horizonte = prediccion.datos?.horizonte_dias ?? plazo
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-5">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-800">Predicciones</h2>
-          <p className="text-xs text-slate-500">Demanda prevista a {HORIZONTE_DIAS_HABILES} días hábiles</p>
+          <p className="text-xs text-slate-500">Demanda prevista a una semana, 15 días o un mes</p>
         </div>
         {showSelector && (
           <SucursalSelector value={rawSucursalId} onChange={setSucursalId} incluirBodega={false}
@@ -83,19 +92,21 @@ export default function Predicciones() {
         </div>
       )}
 
-      {producto && <FechasPronostico desde={desde} hasta={hasta} setDesde={setDesde} setHasta={setHasta} />}
+      {producto && (
+        <FechasPronostico desde={desde} hasta={hasta} setDesde={setDesde} setHasta={setHasta} plazo={plazo} setPlazo={setPlazo} />
+      )}
 
       {listo ? (
         <>
           <section aria-label="Pronóstico" className="space-y-3">
             <h3 className="text-sm font-bold text-slate-700">
-              Pronóstico a {HORIZONTE_DIAS_HABILES} días hábiles
+              Pronóstico a {horizonte} días hábiles
               {(desde || hasta) && prediccion.datos?.ventana_desde
                 && ` · del ${fmtFecha(prediccion.datos.ventana_desde)} al ${fmtFecha(prediccion.datos.ventana_hasta)}`}
             </h3>
             <EstadoConsulta consulta={prediccion} alto="h-24" aviso="Calculando el pronóstico…">
               {d => (
-                <TarjetasPronostico datos={d} unidad={unidad} stock={inventario.datos?.stock_actual}
+                <TarjetasPronostico datos={d} unidad={unidad} horizonte={horizonte} stock={inventario.datos?.stock_actual}
                   sinStock={inventario.error !== null} fechaFoto={inventario.datos?.historial.at(-1)?.fecha} />
               )}
             </EstadoConsulta>
@@ -112,7 +123,8 @@ export default function Predicciones() {
 
           <EstadoConsulta consulta={ventas}>
             {d => (
-              <Grafico ventas={d} prediccion={prediccion.datos} stock={inventario.datos?.stock_actual} unidad={unidad} />
+              <Grafico ventas={d} prediccion={prediccion.datos} horizonte={horizonte} stock={inventario.datos?.stock_actual}
+                unidad={unidad} />
             )}
           </EstadoConsulta>
 
@@ -121,7 +133,7 @@ export default function Predicciones() {
               {/* INV-81: con días sin datos, el periodo del pronóstico (desde la fecha de la consulta) y hasta cuándo hay
                   ventas cargadas, para que no parezca un pronóstico de la fecha de los datos */}
               {prediccion.datos.dias_habiles_sin_datos > 0
-                ? `Pronóstico de los ${HORIZONTE_DIAS_HABILES} días hábiles desde el ${fmtFecha(prediccion.datos.fecha_operacion)} `
+                ? `Pronóstico de los ${horizonte} días hábiles desde el ${fmtFecha(prediccion.datos.fecha_operacion)} `
                   + `(${fmtFecha(prediccion.datos.ventana_desde)} al ${fmtFecha(prediccion.datos.ventana_hasta)}) · `
                   + `Ventas cargadas hasta el ${fmtFecha(prediccion.datos.fecha_datos ?? prediccion.datos.fecha_features)}`
                 : `Features al ${fmtFecha(prediccion.datos.fecha_features)}`}
@@ -139,10 +151,21 @@ export default function Predicciones() {
   )
 }
 
-// INV-79: desde una fecha pasada (con lo vendido) o futura, y un rango opcional (mediana aproximada)
-function FechasPronostico({ desde, hasta, setDesde, setHasta }) {
+// INV-79: desde una fecha pasada (con lo vendido) o futura, y un rango opcional (mediana aproximada).
+// INV-80: el plazo (7, 15 o 30 días hábiles); con un rango, manda su largo
+function FechasPronostico({ desde, hasta, setDesde, setHasta, plazo, setPlazo }) {
   return (
     <div className="flex flex-wrap items-end gap-3" role="group" aria-label="Fechas del pronóstico">
+      <div role="radiogroup" aria-label="Plazo" className="flex rounded-lg border border-slate-200 overflow-hidden">
+        {PLAZOS.map(p => (
+          <button key={p.dias} type="button" role="radio" aria-checked={plazo === p.dias} disabled={Boolean(hasta)}
+            title={hasta ? 'Con un rango manda su largo' : p.detalle} onClick={() => setPlazo(p.dias)}
+            className={`px-3 py-1.5 text-sm disabled:opacity-50 ${plazo === p.dias
+              ? 'bg-brand-blue text-white font-semibold' : 'bg-white text-slate-700 hover:bg-slate-50'}`}>
+            {p.etiqueta}
+          </button>
+        ))}
+      </div>
       <label className="text-xs text-slate-600">
         Desde
         <input type="date" value={desde} onChange={e => setDesde(e.target.value)}
@@ -160,8 +183,9 @@ function FechasPronostico({ desde, hasta, setDesde, setHasta }) {
         </button>
       )}
       <p className="text-xs text-slate-500 basis-full">
-        Sin fechas: los {HORIZONTE_DIAS_HABILES} días hábiles desde hoy. Una fecha pasada muestra lo que se sabía ese día y lo
-        vendido; un rango de otro largo se calcula aproximado, sin cantidad de reposición.
+        Sin fechas: los días hábiles del plazo desde hoy (una semana son 7 y un mes, 30). Una fecha pasada muestra lo que se
+        sabía ese día y lo vendido. Un rango de 7, 15 o 30 días hábiles trae su cantidad de reposición; uno de otro largo se
+        calcula aproximado, sin ella.
       </p>
     </div>
   )
@@ -264,16 +288,16 @@ function Insignia({ tono, children }) {
 
 // El límite es un cuantil de negocio, no un intervalo (V4). En perecederos
 // (α = 0,167) queda bajo la mediana
-function TarjetasPronostico({ datos, unidad, stock, sinStock, fechaFoto }) {
+function TarjetasPronostico({ datos, unidad, horizonte, stock, sinStock, fechaFoto }) {
   const { limite_superior: limite, alpha_negocio: alpha } = datos.intervalo_confianza
   // INV-79: una ventana que empieza antes de la foto de inventario ya pasó; el riesgo con el stock de hoy no aplica
   const pasado = Boolean(fechaFoto && datos.ventana_desde && datos.ventana_desde <= fechaFoto)
-  const riesgo = stock === undefined || pasado ? null : calcularRiesgo(stock, datos.prediccion_q50)
+  const riesgo = stock === undefined || pasado ? null : calcularRiesgo(stock, datos.prediccion_q50, horizonte)
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <Tarjeta etiqueta="Demanda prevista" valor={fmtCantidadConUnidad(datos.prediccion_q50, unidad)}>
-          <p>Mediana (q50) en {HORIZONTE_DIAS_HABILES} días hábiles</p>
+          <p>Mediana (q50) en {horizonte} días hábiles</p>
         </Tarjeta>
         <Tarjeta etiqueta="Límite de negocio" valor={fmtCantidadConUnidad(limite, unidad)}>
           <p>Cuantil de negocio (α = {fmtDecimal(alpha, 3)})</p>
@@ -350,9 +374,11 @@ function TarjetasInventario({ datos, unidad }) {
 
 // Barras sólidas para las ventas y una punteada para el pronóstico; el límite
 // y el stock son líneas de referencia, sin bandas ni sombreado (V4)
-function Grafico({ ventas, prediccion, stock, unidad }) {
+function Grafico({ ventas, prediccion, horizonte, stock, unidad }) {
   const ventana = prediccion?.ventana_desde ? { desde: prediccion.ventana_desde, hasta: prediccion.ventana_hasta } : null
-  const barras = barrasPronostico(ventas.ventanas, prediccion?.prediccion_q50, HORIZONTE_DIAS_HABILES, ventana)
+  // INV-80: la historia va en ventanas de 15 días hábiles; un pronóstico de otro plazo no se compara con ellas
+  const comparable = horizonte === HORIZONTE_DIAS_HABILES
+  const barras = barrasPronostico(ventas.ventanas, comparable ? prediccion?.prediccion_q50 : null, HORIZONTE_DIAS_HABILES, ventana)
   // INV-62: si los datos no llegan a hoy, el pronóstico no sigue a la última ventana: hay días hábiles sin datos entre medio
   const desfase = prediccion?.dias_habiles_sin_datos > 0
   const intervalo = prediccion?.intervalo_confianza
@@ -367,8 +393,9 @@ function Grafico({ ventas, prediccion, stock, unidad }) {
       <p className="text-xs text-slate-500 mb-3">
         Ventas sin devoluciones. La última ventana termina el {fmtFecha(ventas.fecha_fin)}
         {!prediccion && '.'}
-        {prediccion && !desfase && ' y el pronóstico la sigue.'}
-        {desfase && `. El pronóstico cubre del ${fmtFecha(prediccion.ventana_desde)} al ${fmtFecha(prediccion.ventana_hasta)}: `
+        {prediccion && !comparable && `. El pronóstico de ${horizonte} días hábiles está en las tarjetas: no se compara con ventanas de ${HORIZONTE_DIAS_HABILES}.`}
+        {prediccion && comparable && !desfase && ' y el pronóstico la sigue.'}
+        {comparable && desfase && `. El pronóstico cubre del ${fmtFecha(prediccion.ventana_desde)} al ${fmtFecha(prediccion.ventana_hasta)}: `
           + `antes hay ${prediccion.dias_habiles_sin_datos} días hábiles sin datos de ventas.`}
       </p>
       {prediccion?.fuera_de_lo_medido && (
@@ -396,18 +423,18 @@ function Grafico({ ventas, prediccion, stock, unidad }) {
           {/* El texto de la leyenda en gris: con el color de la barra del pronóstico no se lee */}
           <Legend wrapperStyle={{ fontSize: 11 }} formatter={nombre => <span className="text-slate-600">{nombre}</span>} />
           <Bar dataKey="ventas" name="Ventas" stackId="u" fill={COLOR_VENTAS} radius={[4, 4, 0, 0]} />
-          {prediccion && (
+          {prediccion && comparable && (
             <Bar dataKey="pronostico" name="Pronóstico IA (q50)" stackId="u" fill="#DBEAFE" stroke={COLOR_VENTAS}
               strokeDasharray="4 3" radius={[4, 4, 0, 0]} />
           )}
-          {intervalo && (
+          {intervalo && comparable && (
             <ReferenceLine y={intervalo.limite_superior} ifOverflow="extendDomain" stroke="#D97706" strokeDasharray="6 3" />
           )}
           {stock !== undefined && <ReferenceLine y={stock} ifOverflow="extendDomain" stroke="#059669" />}
         </BarChart>
       </ResponsiveContainer>
       <ul className="text-xs text-slate-600 mt-2 space-y-0.5">
-        {intervalo && (
+        {intervalo && comparable && (
           <li>
             <span aria-hidden="true" className="text-amber-600 font-bold">- - </span>
             Cuantil de negocio (α = {fmtDecimal(intervalo.alpha_negocio, 3)}): {cantidad(intervalo.limite_superior)}

@@ -41,12 +41,14 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
 from agente import entidades as ent
+from agente.fechas import con_fechas
 from agente.fidelidad import (
     aclaracion_sin_opciones,
     con_cita,
     fecha_de,
     respaldo,
     respaldo_glosario,
+    sin_catalogo,
 )
 from agente.fidelidad import verificar as verificar_respuesta
 from agente.mejoras import (
@@ -426,6 +428,10 @@ async def responder(
                 resumen.fidelidad, resumen.respaldo, resumen.sugerencias = "respaldo", True, []
                 final = ((mejoras.glosario and not resumen.datos and respaldo_glosario(resumen.resultados))
                          or respaldo(resumen.datos, fecha_de(resumen.resultados), resumen.resultados))
+            # INV-83: si solo se consultó un producto que no existe, se dice que no está en el catálogo
+            final = sin_catalogo(final, resumen.resultados) or final
+            # INV-83, ronda de fechas: la fecha que no existe, el año sin pronóstico y el periodo anterior a los datos
+            final = con_fechas(ultima_pregunta(mensajes), final, resumen.resultados)
             # INV-72: la respuesta de uso termina con la sección de la guía que trajo la búsqueda
             final = con_cita(final, resumen.resultados)
             log.info("fidelidad request_id=%s resultado=%s cifras_sin_respaldo=%d", request_id, resumen.fidelidad,

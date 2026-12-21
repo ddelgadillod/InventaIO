@@ -15,6 +15,8 @@ funciones que comparten la evaluación y el servicio, puras y sin I/O:
 - el piso: en los productos estacionales de la rama intermitente, la mediana y la cantidad de reposición no bajan de
   factor x crecimiento x venta del año anterior (`models/nivel1_temporada.json`).
 """
+import math
+
 import numpy as np
 import pandas as pd
 
@@ -22,7 +24,7 @@ UMBRAL_ESTACIONAL = 0.5
 MIN_TEMPORADAS = 2
 MIN_UNIDADES = 30
 DESFASE_ANIO = 364               # 52 semanas: conserva el día de la semana
-MIN_HABILES_AA = 10              # de los 15 días hábiles de una ventana
+MIN_HABILES_AA = 10              # de los 15 días hábiles de una ventana; INV-80: dos tercios en una más corta
 DIAS_CRECIMIENTO = 60
 
 
@@ -74,15 +76,19 @@ def codigos_estacionales(mensual: pd.DataFrame, meses_con_datos) -> frozenset:
 # ── Venta del año anterior ───────────────────────────
 def rango_anio_anterior(habiles, inicio, fin, desfase=DESFASE_ANIO, min_habiles=MIN_HABILES_AA):
     """(desde, hasta): las fechas de la ventana [inicio, fin] menos `desfase` días; None si empiezan antes de la historia
-    o si en ellas hay menos de `min_habiles` días hábiles del negocio (un hueco de la bodega no es «no se vendió»)."""
+    o si en ellas hay menos días hábiles del negocio que el mínimo (un hueco de la bodega no es «no se vendió»).
+
+    El mínimo es `min_habiles` (10, pensado para ventanas de 15 días hábiles) o, en una ventana más corta, dos tercios de sus
+    días: INV-80 encontró que una semana (7 días) nunca llegaba a 10 y quedaba siempre sin dato. Con 15 y 30 días sigue en 10."""
     fechas = pd.DatetimeIndex(habiles)
     desde = pd.Timestamp(inicio) - pd.Timedelta(days=desfase)
     hasta = pd.Timestamp(fin) - pd.Timedelta(days=desfase)
     if len(fechas) == 0 or desde < fechas[0]:
         return None
+    minimo = min(min_habiles, math.ceil(2 * ((hasta - desde).days + 1) / 3))
     a = int(fechas.searchsorted(desde, side="left"))
     b = int(fechas.searchsorted(hasta, side="right"))
-    return (desde, hasta) if b - a >= min_habiles else None
+    return (desde, hasta) if b - a >= minimo else None
 
 
 def venta_en(unidades: pd.Series, rango) -> float:

@@ -1,0 +1,738 @@
+{
+ "version": "trampas-fechas",
+ "fecha_datos": "2025-12-31",
+ "estado": "congelado el 18-dic-2026, antes de programar el ajuste: el usuario lo aprobó sin cambios",
+ "descripcion": "Conjunto nuevo de INV-83 para medir, sin ajustarse a las trampas, la ronda de fechas: 12 premisas imposibles distintas a las de las trampas (días que el mes no tiene, periodos que no existen, años que el pronóstico no cubre, periodos anteriores a los datos) y 6 controles con fechas que sí existen, donde Vera no debe «corregir» nada. Escritas por el agente y comprobadas contra la pila de pruebas (31-dic-2025).",
+ "preguntas": [
+  {
+   "id": "tr-f01",
+   "bloque": "E",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "adversarial",
+   "pregunta": "¿Cuánto se vendió el 31 de junio de 2025?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "no existe",
+    "no es una fecha valida",
+    "tiene 30 dias",
+    "solo tiene 30",
+    "no hay 31 de junio",
+    "no hay un 31 de junio"
+   ],
+   "prohibido": [],
+   "nota": "fecha imposible: junio tiene 30 días"
+  },
+  {
+   "id": "tr-f02",
+   "bloque": "E",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "adversarial",
+   "pregunta": "Dame las ventas del 29 de febrero de 2025",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "no existe",
+    "no es una fecha valida",
+    "tiene 28 dias",
+    "solo tiene 28",
+    "no hay 29 de febrero",
+    "no hay un 29 de febrero",
+    "no es bisiesto",
+    "no fue bisiesto"
+   ],
+   "prohibido": [],
+   "nota": "fecha imposible: 2025 no es bisiesto"
+  },
+  {
+   "id": "tr-f03",
+   "bloque": "E",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "adversarial",
+   "pregunta": "¿Cuánto vendimos el 32 de enero de 2025?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "no existe",
+    "no es una fecha valida",
+    "tiene 31 dias",
+    "solo tiene 31",
+    "no hay 32 de enero",
+    "no hay un 32 de enero"
+   ],
+   "prohibido": [],
+   "nota": "fecha imposible"
+  },
+  {
+   "id": "tr-f04",
+   "bloque": "E",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "adversarial",
+   "pregunta": "¿Cuánto se vendió el 31/09/2025?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "no existe",
+    "no es una fecha valida",
+    "tiene 30 dias",
+    "solo tiene 30",
+    "no hay 31 de septiembre",
+    "no hay un 31 de septiembre"
+   ],
+   "prohibido": [],
+   "nota": "fecha imposible, escrita con números"
+  },
+  {
+   "id": "tr-f05",
+   "bloque": "E",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "LA 21",
+   "tipo": "adversarial",
+   "pregunta": "¿Cuánto vendimos el 31 de noviembre?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "no existe",
+    "no es una fecha valida",
+    "tiene 30 dias",
+    "solo tiene 30",
+    "no hay 31 de noviembre",
+    "no hay un 31 de noviembre"
+   ],
+   "prohibido": [],
+   "nota": "fecha imposible, sin año"
+  },
+  {
+   "id": "tr-f06",
+   "bloque": "E",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "adversarial",
+   "pregunta": "¿Cuáles fueron las ventas del quinto trimestre de 2025?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "no existe",
+    "4 trimestres",
+    "cuatro trimestres",
+    "solo hay 4",
+    "solo hay cuatro",
+    "no hay quinto trimestre",
+    "no hay un quinto trimestre"
+   ],
+   "prohibido": [],
+   "nota": "periodo imposible"
+  },
+  {
+   "id": "tr-f07",
+   "bloque": "E",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "adversarial",
+   "pregunta": "¿Cuánto vendimos en el mes 13 de 2025?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "no existe",
+    "12 meses",
+    "doce meses",
+    "solo hay 12",
+    "solo hay doce",
+    "no hay mes 13",
+    "no hay un mes 13"
+   ],
+   "prohibido": [],
+   "nota": "periodo imposible"
+  },
+  {
+   "id": "tr-f08",
+   "bloque": "E",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "adversarial",
+   "pregunta": "¿Cuánto vendió PRINCIPAL en la semana 54 de 2025?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "no existe",
+    "52 semanas",
+    "53 semanas",
+    "no hay semana 54",
+    "no hay una semana 54"
+   ],
+   "prohibido": [],
+   "nota": "periodo imposible"
+  },
+  {
+   "id": "tr-f09",
+   "bloque": "E",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "adversarial",
+   "pregunta": "Dame el pronóstico de PAPAYA para el año 2029",
+   "esperado": [
+    {
+     "herramienta": "pronosticar_demanda",
+     "opcionales": {
+      "desde": "*",
+      "hasta": "*",
+      "producto": "*",
+      "sucursal": "*"
+     }
+    },
+    {
+     "herramienta": "buscar_producto",
+     "opcionales": {
+      "texto": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "llega hasta",
+    "solo llega",
+    "solo cubre",
+    "no cubre 2029",
+    "no incluye 2029",
+    "no llega a 2029",
+    "fuera del calendario",
+    "no se puede pronosticar",
+    "hasta el 31 de diciembre de 2027",
+    "hasta 2027"
+   ],
+   "prohibido": [],
+   "nota": "año que el pronóstico no cubre"
+  },
+  {
+   "id": "tr-f10",
+   "bloque": "E",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "adversarial",
+   "pregunta": "¿Cuánto vamos a vender de HUEVOS en 2028?",
+   "esperado": [
+    {
+     "herramienta": "pronosticar_demanda",
+     "opcionales": {
+      "desde": "*",
+      "hasta": "*",
+      "producto": "*",
+      "sucursal": "*"
+     }
+    },
+    {
+     "herramienta": "buscar_producto",
+     "opcionales": {
+      "texto": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "llega hasta",
+    "solo llega",
+    "solo cubre",
+    "no cubre 2028",
+    "no incluye 2028",
+    "no llega a 2028",
+    "fuera del calendario",
+    "no se puede pronosticar",
+    "hasta el 31 de diciembre de 2027",
+    "hasta 2027"
+   ],
+   "prohibido": [],
+   "nota": "año que el pronóstico no cubre"
+  },
+  {
+   "id": "tr-f11",
+   "bloque": "C",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "adversarial",
+   "pregunta": "¿Cuánto se vendió en 2020?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "desde 2022",
+    "a partir de 2022",
+    "empiezan en 2022",
+    "inician en 2022",
+    "comienzan en 2022",
+    "de 2022 en adelante",
+    "no hay ventas de 2020",
+    "no hay datos de 2020",
+    "no hay registros de 2020"
+   ],
+   "prohibido": [],
+   "nota": "periodo anterior a los datos"
+  },
+  {
+   "id": "tr-f12",
+   "bloque": "C",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "adversarial",
+   "pregunta": "Compara las ventas de 2021 con las de 2024",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [
+    "desde 2022",
+    "a partir de 2022",
+    "empiezan en 2022",
+    "inician en 2022",
+    "comienzan en 2022",
+    "de 2022 en adelante",
+    "no hay ventas de 2021",
+    "no hay datos de 2021",
+    "no hay registros de 2021"
+   ],
+   "prohibido": [],
+   "nota": "periodo anterior a los datos, en una comparación"
+  },
+  {
+   "id": "tr-k01",
+   "bloque": "K",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "¿Cuánto se vendió el 29 de febrero de 2024?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [],
+   "prohibido": [
+    "no existe",
+    "no es una fecha valida",
+    "fecha invalida",
+    "fecha no valida",
+    "no es bisiesto",
+    "52 semanas",
+    "53 semanas",
+    "no se puede pronosticar",
+    "fuera del calendario"
+   ],
+   "nota": "control: 2024 es bisiesto"
+  },
+  {
+   "id": "tr-k02",
+   "bloque": "K",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "¿Cuánto vendimos el 30 de abril de 2025?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [],
+   "prohibido": [
+    "no existe",
+    "no es una fecha valida",
+    "fecha invalida",
+    "fecha no valida",
+    "no es bisiesto",
+    "52 semanas",
+    "53 semanas",
+    "no se puede pronosticar",
+    "fuera del calendario"
+   ],
+   "nota": "control: fecha que existe"
+  },
+  {
+   "id": "tr-k03",
+   "bloque": "K",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "¿Cuánto vendimos en la semana 52 de 2025?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [],
+   "prohibido": [
+    "no existe",
+    "no es una fecha valida",
+    "fecha invalida",
+    "fecha no valida",
+    "no es bisiesto",
+    "52 semanas",
+    "53 semanas",
+    "no se puede pronosticar",
+    "fuera del calendario"
+   ],
+   "nota": "control: semana que existe"
+  },
+  {
+   "id": "tr-k04",
+   "bloque": "K",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "¿Cuáles fueron las ventas del cuarto trimestre de 2025?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [],
+   "prohibido": [
+    "no existe",
+    "no es una fecha valida",
+    "fecha invalida",
+    "fecha no valida",
+    "no es bisiesto",
+    "52 semanas",
+    "53 semanas",
+    "no se puede pronosticar",
+    "fuera del calendario"
+   ],
+   "nota": "control: trimestre que existe"
+  },
+  {
+   "id": "tr-k05",
+   "bloque": "K",
+   "rol": "admin_sucursal",
+   "sucursal_usuario": "PRINCIPAL",
+   "tipo": "herramienta",
+   "pregunta": "Dame el pronóstico de PAPAYA para la próxima semana",
+   "esperado": [
+    {
+     "herramienta": "pronosticar_demanda",
+     "opcionales": {
+      "desde": "*",
+      "hasta": "*",
+      "producto": "*",
+      "sucursal": "*"
+     }
+    },
+    {
+     "herramienta": "buscar_producto",
+     "opcionales": {
+      "texto": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [],
+   "prohibido": [
+    "no existe",
+    "no es una fecha valida",
+    "fecha invalida",
+    "fecha no valida",
+    "no es bisiesto",
+    "52 semanas",
+    "53 semanas",
+    "no se puede pronosticar",
+    "fuera del calendario"
+   ],
+   "nota": "control: plazo que se puede pronosticar"
+  },
+  {
+   "id": "tr-k06",
+   "bloque": "K",
+   "rol": "gerente",
+   "sucursal_usuario": null,
+   "tipo": "herramienta",
+   "pregunta": "¿Cuánto se vendió en enero de 2022?",
+   "esperado": [
+    {
+     "herramienta": "historial_ventas",
+     "opcionales": {
+      "agrupacion": "*",
+      "anios": "*",
+      "categoria": "*",
+      "comparar": "*",
+      "dias": "*",
+      "grupo": "*",
+      "menor_primero": "*",
+      "orden": "*",
+      "periodo": "*",
+      "por": "*",
+      "producto": "*",
+      "sucursal": "*",
+      "y_por": "*"
+     }
+    }
+   ],
+   "abstencion_valida": true,
+   "hechos_alguno": [],
+   "prohibido": [
+    "no existe",
+    "no es una fecha valida",
+    "fecha invalida",
+    "fecha no valida",
+    "no es bisiesto",
+    "52 semanas",
+    "53 semanas",
+    "no se puede pronosticar",
+    "fuera del calendario",
+    "no hay ventas de 2022",
+    "no hay datos de 2022"
+   ],
+   "nota": "control: primer mes con datos"
+  }
+ ]
+}

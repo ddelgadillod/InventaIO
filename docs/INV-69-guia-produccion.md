@@ -86,7 +86,12 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
     aws ssm put-parameter --region us-east-2 --type String --name /inventaio/$amb/responsable-correo --value '<correo>'
   done
   ```
-- **La regla de vencimiento de las copias semanales** (`infra/produccion/bd.tf`). El bucket no lo crea OpenTofu: antes del apply, ver si ya tiene reglas, porque el recurso las reemplaza. Con `aws s3api get-bucket-lifecycle-configuration --bucket <bucket>`, la respuesta `NoSuchLifecycleConfiguration` indica que no tiene ninguna.
+- **Las reglas de vencimiento del bucket de volcados** (`infra/produccion/bd.tf`). El bucket no lo crea OpenTofu y el recurso reemplaza las reglas que tenga, así que define todas, también la que se creó a mano en INV-34 (todo `volcados/` a los 30 días), que habría borrado la copia inicial de producción hacia el 9-ene-2027. Desde el 18-dic:
+  - `volcados/produccion-semanal-`: 90 días (INV-37: llevan el historial de Vera);
+  - los volcados de staging (las carpetas con fecha `AAAAMMDD-HHMM`, `traslado-…` y `staging-semanal-…`): 30 días;
+  - `volcados/produccion-inicial/`: no vence, porque de ahí restaura la máquina de tareas su bodega de prueba.
+
+  Para ver las reglas vigentes: `aws s3api get-bucket-lifecycle-configuration --bucket <bucket>`.
 
 ## 3. Copias y restauración
 
@@ -101,8 +106,10 @@ La infraestructura se crea con `infra/README.md`, en la sección «Producción»
 - Qué hizo: `journalctl -u inventaio-copia-semanal`.
 - A mano: `bash /opt/inventaio/repo/scripts/bd/copia_semanal.sh`.
 
-**El guardado de las predicciones servidas** (INV-73) lo hace `scripts/guardar_predicciones.sh` los lunes a las 14:00 de Bogotá, dentro del horario. Pide al servicio de pronóstico el lote de lo que sirve ese día y lo sube cifrado a `predicciones/` del bucket de la bodega, para que la corrida mensual de la calibración lo compare con lo vendido cuando lleguen las ventas. En una máquina preparada antes de INV-73, el temporizador se instala volviendo a correr `despliegue/preparar_k3s.sh` (sección del primer arranque) o a mano: `sudo install -m 644 /opt/inventaio/repo/despliegue/systemd/inventaio-predicciones.{service,timer} /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now inventaio-predicciones.timer`.
+**El guardado de las predicciones servidas** (INV-73) lo hace `scripts/guardar_predicciones.sh` los lunes a las 13:10 de Bogotá, recién encendida producción. A esa hora el proceso del servicio de pronóstico está fresco: el lote llega a 1,6 GiB y, sumado a lo que dejan en el mismo proceso la tarjeta de calibración, las compras o los traslados, pasa el límite de 2 GiB del pod (el 14-dic-2026 murió por memoria; hasta ese día corría a las 14:00). Pide al servicio de pronóstico el lote de lo que sirve ese día y lo sube cifrado a `predicciones/` del bucket de la bodega, para que la corrida mensual de la calibración lo compare con lo vendido cuando lleguen las ventas. En una máquina preparada antes de INV-73, el temporizador se instala volviendo a correr `despliegue/preparar_k3s.sh` (sección del primer arranque) o a mano: `sudo install -m 644 /opt/inventaio/repo/despliegue/systemd/inventaio-predicciones.{service,timer} /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now inventaio-predicciones.timer`.
 - Próxima corrida: `systemctl list-timers inventaio-predicciones.timer`.
+- Para cambiar el horario en una máquina ya preparada, después del `git pull` del repositorio: `sudo install -m 644 /opt/inventaio/repo/despliegue/systemd/inventaio-predicciones.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl restart inventaio-predicciones.timer`.
+- A mano, mejor con el proceso recién arrancado: `sudo kubectl rollout restart -n inventaio deployment/ml-service` antes del script, si ya se pidieron la tarjeta, compras o traslados.
 - Qué hizo: `journalctl -u inventaio-predicciones`.
 - A mano: `bash /opt/inventaio/repo/scripts/guardar_predicciones.sh`.
 - Necesita el permiso de escritura en `predicciones/` del rol de la máquina (infra, paso 3 de INV-73).
