@@ -216,4 +216,4 @@ Universidad del Valle — 2026
 
 ## Licencia
 
-Este proyecto es parte de un trabajo académico de maestría. Todos los derechos reservados.
+Todos los derechos reservados. El código es público para su consulta y evaluación académica, y no tiene una licencia de código abierto: usarlo, copiarlo, modificarlo o redistribuirlo requiere autorización previa y escrita del autor. El aviso completo está en [LICENSE](LICENSE).
