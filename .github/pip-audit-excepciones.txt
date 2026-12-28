@@ -4,3 +4,4 @@
 # o se quita. Las lee .github/scripts/pip_audit.py.
 #
 # ID                vence       paquete      motivo
+CVE-2026-92786    2027-01-31  lightgbm     Sin versión corregida (4.7.0 es la última). Exige cargar un modelo de texto manipulado y calcular contribuciones (SHAP); el servicio solo carga los modelos del proyecto, con la huella verificada al construir la imagen, y no calcula contribuciones
